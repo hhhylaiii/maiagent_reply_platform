@@ -282,3 +282,6 @@ maiagent_reply_platform/media/
 .claude/settings.local.json
 # Skill scaffolding — noise in PR diffs; keep .specify/ and settings tracked
 .claude/skills/
+
+### Internship test prompt — not part of the deliverable repo
+MaiAgent_Test.md
