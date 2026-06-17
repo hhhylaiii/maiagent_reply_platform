@@ -1,16 +1,18 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 1.1.0 → 1.2.0
-Bump rationale: Added a "Branching & Merge Discipline" subsection codifying a
-  short-lived feature-branch workflow (daily sync from main, merge-after-verification,
-  limited concurrent branches) and a uniform feature-based branch naming convention.
-  MINOR bump (materially expanded workflow guidance; no principle removed or redefined).
+Version change: 1.2.0 → 1.3.0
+Bump rationale: Refined "Branching & Merge Discipline" to support one short-lived branch
+  (and one PR) per user story within a feature, using the existing sequential branch
+  numbering. Each user-story branch takes the next zero-padded number with a story-scoped
+  suffix, keeping PRs small and independently reviewable. MINOR bump (materially expanded
+  workflow guidance; no principle removed or redefined).
 
 Principle history:
   - 1.0.0: I..VI ratified.
   - 1.1.0: + VII. Documented Design & Optimization Backlog.
   - 1.2.0: + Development Workflow → Branching & Merge Discipline subsection.
+  - 1.3.0: Branching & Merge Discipline → per-user-story branches with sequential numbering.
 
 Added sections:
   - Development Workflow & Requirements Traceability → Branching & Merge Discipline
@@ -151,12 +153,18 @@ feature branches merged back after verification:
   the number of features actively under development — no stale or speculative branches.
 - **Frequent integration.** Frequent, small merges to `main` are preferred over large,
   infrequent ones.
-- **Branch naming MUST be feature-based and uniform.** Feature branches MUST follow
-  `NNN-short-feature-name`, where `NNN` is a zero-padded sequential number and the
-  suffix is a concise, lowercase, hyphen-separated English description of the feature
-  (e.g. `001-ai-auto-reply`). This matches the Spec Kit feature directory naming so a
-  branch maps one-to-one to its spec. Names MUST describe the feature, not a person,
-  date, or ticket id alone.
+- **Branch naming MUST be feature-based and uniform.** Branches MUST follow
+  `NNN-short-name`, where `NNN` is a zero-padded sequential number and the suffix is a
+  concise, lowercase, hyphen-separated English description (e.g. `001-ai-auto-reply`).
+  The first branch of a feature matches its Spec Kit feature directory name. Names MUST
+  describe the work, not a person, date, or ticket id alone.
+- **One branch (and one PR) per user story.** A feature's user stories MUST each be
+  delivered on their own short-lived branch and merged via a separate, focused PR, so a
+  reviewer can evaluate one story at a time. Each user-story branch takes the next
+  zero-padded sequential number with a story-scoped suffix that ties it to the feature
+  (e.g. for feature `001-ai-auto-reply`: `002-us1-submit-reply`, `003-us2-admin-review`,
+  `004-us3-scenario-mgmt`). Shared setup/foundational work that every story depends on
+  MUST land first (on the feature's base branch) before story branches fork from `main`.
 
 ## Governance
 
@@ -173,4 +181,4 @@ new principle or materially expanded section, PATCH for clarifications and wordi
 fixes. Dependent templates under `.specify/templates/` MUST be reviewed for
 consistency on every amendment.
 
-**Version**: 1.2.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-17
+**Version**: 1.3.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-17
