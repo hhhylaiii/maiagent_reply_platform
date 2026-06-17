@@ -34,9 +34,9 @@ relative to the repository root `/Users/hhhylaiii/Project/maiagent_reply_platfor
 
 **Purpose**: Create the new app skeleton and register it, matching the `users` app layout.
 
-- [ ] T001 Create the `conversations` app package skeleton: `maiagent_reply_platform/conversations/__init__.py`, `apps.py` (an `AppConfig` named `ConversationsConfig` with `default_auto_field = "django.db.models.BigAutoField"` and `name = "maiagent_reply_platform.conversations"`), and empty packages `services/__init__.py`, `api/__init__.py`, `migrations/__init__.py`, `tests/__init__.py`, `tests/api/__init__.py` (mirror `maiagent_reply_platform/users/apps.py`).
-- [ ] T002 Register the app in `config/settings/base.py` by adding `"maiagent_reply_platform.conversations"` to `LOCAL_APPS` (after the `users` entry, line ~89).
-- [ ] T003 [P] Ensure Celery runs eagerly under test in `config/settings/test.py` by setting `CELERY_TASK_ALWAYS_EAGER = True` and `CELERY_TASK_EAGER_PROPAGATES = True` (verify they are not already present before adding) so async flows are synchronously testable per research.md Decision 2.
+- [X] T001 Create the `conversations` app package skeleton: `maiagent_reply_platform/conversations/__init__.py`, `apps.py` (an `AppConfig` named `ConversationsConfig` with `default_auto_field = "django.db.models.BigAutoField"` and `name = "maiagent_reply_platform.conversations"`), and empty packages `services/__init__.py`, `api/__init__.py`, `migrations/__init__.py`, `tests/__init__.py`, `tests/api/__init__.py` (mirror `maiagent_reply_platform/users/apps.py`).
+- [X] T002 Register the app in `config/settings/base.py` by adding `"maiagent_reply_platform.conversations"` to `LOCAL_APPS` (after the `users` entry, line ~89).
+- [X] T003 [P] Ensure Celery runs eagerly under test in `config/settings/test.py` by setting `CELERY_TASK_ALWAYS_EAGER = True` and `CELERY_TASK_EAGER_PROPAGATES = True` (verify they are not already present before adding) so async flows are synchronously testable per research.md Decision 2.
 
 **Checkpoint**: `python manage.py check` passes and the empty app is recognized by Django.
 
