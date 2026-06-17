@@ -1,0 +1,230 @@
+openapi: 3.0.3
+info:
+  title: Gen AI Auto-Reply Platform API
+  version: "1.0.0"
+  description: >
+    REST API for submitting user queries, polling asynchronously generated AI replies,
+    and managing scenarios. All endpoints require authentication (Session or Token).
+    Reply generation is asynchronous; clients poll the conversation retrieve endpoint.
+
+servers:
+  - url: /api
+
+security:
+  - tokenAuth: []
+  - sessionAuth: []
+
+paths:
+  /conversations/:
+    get:
+      summary: List the authenticated user's conversations (paginated)
+      operationId: listConversations
+      parameters:
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: scenario, schema: { type: string }, description: scenario slug }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Paginated list of the caller's conversations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedConversationList' }
+        '401': { description: Authentication required }
+    post:
+      summary: Submit a query (creates a conversation + first user message, enqueues reply)
+      operationId: createConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConversationCreate' }
+      responses:
+        '201':
+          description: >
+            Conversation accepted and persisted with status=pending. Reply is generated
+            asynchronously; poll the retrieve endpoint for the result.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '400': { description: Invalid input (empty/oversized message, unknown/inactive scenario) }
+        '401': { description: Authentication required }
+
+  /conversations/{id}/:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Retrieve a conversation with its messages and current status (poll target)
+      operationId: retrieveConversation
+      responses:
+        '200':
+          description: Conversation with messages and status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '401': { description: Authentication required }
+        '404': { description: Not found or not owned by the caller }
+
+  /conversations/{id}/messages/:
+    parameters:
+      - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Add a follow-up user message and enqueue a new reply (multi-turn)
+      operationId: addConversationMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MessageCreate' }
+      responses:
+        '201':
+          description: Message accepted; conversation status reset to pending
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Conversation' }
+        '400': { description: Invalid input }
+        '401': { description: Authentication required }
+        '404': { description: Not found or not owned by the caller }
+
+  /scenarios/:
+    get:
+      summary: List active scenarios
+      operationId: listScenarios
+      responses:
+        '200':
+          description: List of scenarios
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Scenario' }
+        '401': { description: Authentication required }
+    post:
+      summary: Create a scenario (staff only)
+      operationId: createScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScenarioWrite' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Scenario' } } } }
+        '400': { description: Invalid input }
+        '401': { description: Authentication required }
+        '403': { description: Staff privileges required }
+
+  /scenarios/{slug}/:
+    parameters:
+      - { in: path, name: slug, required: true, schema: { type: string } }
+    get:
+      summary: Retrieve a scenario
+      operationId: retrieveScenario
+      responses:
+        '200': { description: Scenario, content: { application/json: { schema: { $ref: '#/components/schemas/Scenario' } } } }
+        '401': { description: Authentication required }
+        '404': { description: Not found }
+    patch:
+      summary: Update scenario settings (staff only)
+      operationId: updateScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScenarioWrite' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Scenario' } } } }
+        '400': { description: Invalid input }
+        '401': { description: Authentication required }
+        '403': { description: Staff privileges required }
+        '404': { description: Not found }
+
+components:
+  securitySchemes:
+    tokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: "Token <key>"
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+
+  schemas:
+    Status:
+      type: string
+      enum: [pending, processing, completed, failed]
+
+    Role:
+      type: string
+      enum: [user, assistant]
+
+    Message:
+      type: object
+      properties:
+        id: { type: integer, readOnly: true }
+        role: { $ref: '#/components/schemas/Role' }
+        content: { type: string }
+        created_at: { type: string, format: date-time, readOnly: true }
+
+    MessageCreate:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 4000 }
+
+    ConversationCreate:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        scenario:
+          type: string
+          nullable: true
+          description: scenario slug; defaults to the system default scenario if omitted
+
+    Conversation:
+      type: object
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        scenario: { type: string, description: scenario slug }
+        status: { $ref: '#/components/schemas/Status' }
+        messages:
+          type: array
+          readOnly: true
+          items: { $ref: '#/components/schemas/Message' }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+      # Note: error_detail is intentionally NOT exposed (FR-014).
+
+    PaginatedConversationList:
+      type: object
+      properties:
+        count: { type: integer }
+        next: { type: string, nullable: true, format: uri }
+        previous: { type: string, nullable: true, format: uri }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/Conversation' }
+
+    Scenario:
+      type: object
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        description: { type: string }
+        config: { type: object, additionalProperties: true }
+        is_default: { type: boolean }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+
+    ScenarioWrite:
+      type: object
+      required: [name, slug]
+      properties:
+        name: { type: string, maxLength: 100 }
+        slug: { type: string, maxLength: 100 }
+        description: { type: string }
+        config: { type: object, additionalProperties: true }
+        is_default: { type: boolean }
+        is_active: { type: boolean }
