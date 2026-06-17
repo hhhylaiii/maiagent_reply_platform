@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import pytest
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from maiagent_reply_platform.conversations.models import Conversation
+from maiagent_reply_platform.conversations.models import Role
+from maiagent_reply_platform.conversations.models import Scenario
+from maiagent_reply_platform.conversations.models import Status
+from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
+from maiagent_reply_platform.conversations.tests.factories import MessageFactory
+from maiagent_reply_platform.conversations.tests.factories import ScenarioFactory
+from maiagent_reply_platform.users.tests.factories import UserFactory
+
+pytestmark = pytest.mark.django_db
+
+LIST_URL = "/api/conversations/"
+MAX_MESSAGE_LENGTH = 4000
+
+
+def _detail_url(conversation_id) -> str:
+    return f"/api/conversations/{conversation_id}/"
+
+
+def _messages_url(conversation_id) -> str:
+    return f"/api/conversations/{conversation_id}/messages/"
+
+
+@pytest.fixture
+def client(user) -> APIClient:
+    api_client = APIClient()
+    api_client.force_authenticate(user=user)
+    return api_client
+
+
+@pytest.fixture
+def default_scenario():
+    # The default scenario is seeded by migration 0002; reuse it rather than
+    # creating a duplicate slug.
+    return Scenario.objects.get(slug="default")
+
+
+class TestSubmitQuery:
+    def test_valid_submission_returns_pending_with_user_message(
+        self,
+        client,
+        default_scenario,
+    ):
+        response = client.post(LIST_URL, {"message": "hi there"}, format="json")
+
+        assert response.status_code == status.HTTP_201_CREATED
+        body = response.json()
+        assert body["status"] == Status.PENDING
+        assert [m["role"] for m in body["messages"]] == [Role.USER]
+        assert body["messages"][0]["content"] == "hi there"
+        # Reply was generated asynchronously (eager): conversation now completed.
+        conversation = Conversation.objects.get(id=body["id"])
+        assert conversation.status == Status.COMPLETED
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
+
+    def test_omitting_scenario_applies_default(self, client, default_scenario):
+        response = client.post(LIST_URL, {"message": "hi"}, format="json")
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["scenario"] == "default"
+
+    def test_explicit_active_scenario_is_used(self, client, default_scenario):
+        ScenarioFactory(slug="support", is_active=True)
+
+        response = client.post(
+            LIST_URL,
+            {"message": "hi", "scenario": "support"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["scenario"] == "support"
+
+    def test_empty_message_is_rejected_and_creates_nothing(
+        self,
+        client,
+        default_scenario,
+    ):
+        response = client.post(LIST_URL, {"message": ""}, format="json")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert Conversation.objects.count() == 0
+
+    def test_oversized_message_is_rejected(self, client, default_scenario):
+        response = client.post(
+            LIST_URL,
+            {"message": "x" * (MAX_MESSAGE_LENGTH + 1)},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert Conversation.objects.count() == 0
+
+    def test_unknown_scenario_is_rejected(self, client, default_scenario):
+        response = client.post(
+            LIST_URL,
+            {"message": "hi", "scenario": "does-not-exist"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert Conversation.objects.count() == 0
+
+    def test_inactive_scenario_is_rejected(self, client, default_scenario):
+        ScenarioFactory(slug="archived", is_active=False)
+
+        response = client.post(
+            LIST_URL,
+            {"message": "hi", "scenario": "archived"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+class TestRetrieveConversation:
+    def test_retrieve_own_conversation_returns_messages_and_status(
+        self,
+        client,
+        user,
+    ):
+        conversation = ConversationFactory(user=user, status=Status.COMPLETED)
+        MessageFactory(conversation=conversation, role=Role.USER, content="q")
+        MessageFactory(conversation=conversation, role=Role.ASSISTANT, content="a")
+
+        response = client.get(_detail_url(conversation.id))
+
+        assert response.status_code == status.HTTP_200_OK
+        body = response.json()
+        assert body["status"] == Status.COMPLETED
+        assert [m["role"] for m in body["messages"]] == [Role.USER, Role.ASSISTANT]
+
+    def test_error_detail_is_never_exposed(self, client, user):
+        conversation = ConversationFactory(
+            user=user,
+            status=Status.FAILED,
+            error_detail="secret internal trace",
+        )
+
+        response = client.get(_detail_url(conversation.id))
+
+        assert response.status_code == status.HTTP_200_OK
+        assert "error_detail" not in response.json()
+
+    def test_unauthenticated_request_is_rejected(self):
+        conversation = ConversationFactory()
+
+        response = APIClient().get(_detail_url(conversation.id))
+
+        # Session-first auth yields 403; token auth would yield 401 — accept either.
+        assert response.status_code in (
+            status.HTTP_401_UNAUTHORIZED,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_other_users_conversation_is_not_found(self, client):
+        others = ConversationFactory(user=UserFactory())
+
+        response = client.get(_detail_url(others.id))
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_list_returns_paginated_envelope(self, client, user):
+        ConversationFactory(user=user)
+
+        response = client.get(LIST_URL)
+
+        assert response.status_code == status.HTTP_200_OK
+        body = response.json()
+        assert set(body) >= {"count", "next", "previous", "results"}
+
+
+class TestFollowUpMessage:
+    def test_follow_up_resets_status_and_appends_reply(
+        self,
+        client,
+        user,
+        default_scenario,
+    ):
+        conversation = ConversationFactory(
+            user=user,
+            scenario=default_scenario,
+            status=Status.COMPLETED,
+        )
+        MessageFactory(conversation=conversation, role=Role.USER, content="first")
+
+        response = client.post(
+            _messages_url(conversation.id),
+            {"content": "a follow-up"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        # Response captured the reset pending state before eager generation.
+        assert response.json()["status"] == Status.PENDING
+        conversation.refresh_from_db()
+        assert conversation.status == Status.COMPLETED
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
+
+    def test_follow_up_on_other_users_conversation_is_not_found(self, client):
+        others = ConversationFactory(user=UserFactory())
+
+        response = client.post(
+            _messages_url(others.id),
+            {"content": "hi"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
