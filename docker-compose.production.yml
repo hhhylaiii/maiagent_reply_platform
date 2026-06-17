@@ -31,6 +31,9 @@ services:
       dockerfile: ./compose/production/postgres/Dockerfile
     image: maiagent_reply_platform_production_postgres
     volumes:
+      # Postgres 18+ stores data in major-version subdirectories, so the volume
+      # must mount at /var/lib/postgresql (NOT /var/lib/postgresql/data, which
+      # makes the container exit on startup). See docker-library/postgres#1259.
       - production_postgres_data:/var/lib/postgresql
       - production_postgres_data_backups:/backups
     env_file:
