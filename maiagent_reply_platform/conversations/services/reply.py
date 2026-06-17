@@ -21,7 +21,7 @@ def generate_reply(conversation: Conversation) -> Message:
     scenario = conversation.scenario
     config = scenario.config or {}
     latest_user_message = conversation.messages.filter(role=Role.USER).latest(
-        "created_at"
+        "created_at",
     )
 
     system_prompt = config.get("system_prompt", "")
