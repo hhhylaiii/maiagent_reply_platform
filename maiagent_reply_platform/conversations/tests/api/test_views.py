@@ -46,15 +46,18 @@ class TestSubmitQuery:
         self,
         client,
         default_scenario,
+        django_capture_on_commit_callbacks,
     ):
-        response = client.post(LIST_URL, {"message": "hi there"}, format="json")
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(LIST_URL, {"message": "hi there"}, format="json")
 
         assert response.status_code == status.HTTP_201_CREATED
         body = response.json()
+        # Response captured the pending acknowledgement before the reply landed.
         assert body["status"] == Status.PENDING
         assert [m["role"] for m in body["messages"]] == [Role.USER]
         assert body["messages"][0]["content"] == "hi there"
-        # Reply was generated asynchronously (eager): conversation now completed.
+        # The reply task ran on commit: conversation is now completed.
         conversation = Conversation.objects.get(id=body["id"])
         assert conversation.status == Status.COMPLETED
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
@@ -117,6 +120,18 @@ class TestSubmitQuery:
         )
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_missing_default_scenario_returns_503(self, client):
+        # Disable the seeded default so no active default remains.
+        Scenario.objects.filter(is_default=True).update(
+            is_default=False,
+            is_active=False,
+        )
+
+        response = client.post(LIST_URL, {"message": "hi"}, format="json")
+
+        assert response.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+        assert Conversation.objects.count() == 0
 
 
 class TestRetrieveConversation:
@@ -182,6 +197,7 @@ class TestFollowUpMessage:
         client,
         user,
         default_scenario,
+        django_capture_on_commit_callbacks,
     ):
         conversation = ConversationFactory(
             user=user,
@@ -190,14 +206,15 @@ class TestFollowUpMessage:
         )
         MessageFactory(conversation=conversation, role=Role.USER, content="first")
 
-        response = client.post(
-            _messages_url(conversation.id),
-            {"content": "a follow-up"},
-            format="json",
-        )
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(
+                _messages_url(conversation.id),
+                {"content": "a follow-up"},
+                format="json",
+            )
 
         assert response.status_code == status.HTTP_201_CREATED
-        # Response captured the reset pending state before eager generation.
+        # Response captured the reset pending state before the reply landed.
         assert response.json()["status"] == Status.PENDING
         conversation.refresh_from_db()
         assert conversation.status == Status.COMPLETED

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from django.db import transaction
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException
 from rest_framework.mixins import CreateModelMixin
 from rest_framework.mixins import ListModelMixin
 from rest_framework.mixins import RetrieveModelMixin
@@ -19,6 +21,18 @@ from maiagent_reply_platform.conversations.tasks import generate_ai_reply
 from .serializers import ConversationCreateSerializer
 from .serializers import ConversationSerializer
 from .serializers import MessageCreateSerializer
+
+
+class NoDefaultScenarioError(APIException):
+    """Raised when a query omits a scenario and no active default is configured.
+
+    A server-side misconfiguration (not client error), so it surfaces as 503
+    rather than a 500 traceback.
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "No default scenario is configured."
+    default_code = "no_default_scenario"
 
 
 class ConversationViewSet(
@@ -61,20 +75,24 @@ class ConversationViewSet(
         serializer.is_valid(raise_exception=True)
         scenario = serializer.validated_data.get("scenario") or self._default_scenario()
 
-        conversation = Conversation.objects.create(user=request.user, scenario=scenario)
-        message = Message.objects.create(
-            conversation=conversation,
-            role=Role.USER,
-            content=serializer.validated_data["message"],
-        )
+        with transaction.atomic():
+            conversation = Conversation.objects.create(
+                user=request.user,
+                scenario=scenario,
+            )
+            message = Message.objects.create(
+                conversation=conversation,
+                role=Role.USER,
+                content=serializer.validated_data["message"],
+            )
+            self._enqueue_reply(conversation.id, message.id)
 
-        # Serialize the pending state BEFORE enqueuing: under eager Celery the task
-        # runs inline, so capturing the response first mirrors real async behavior.
+        # Serialized after the (atomic) write but before the reply lands, so the
+        # response reports the pending acknowledgement the client polls on.
         data = ConversationSerializer(
             conversation,
             context=self.get_serializer_context(),
         ).data
-        generate_ai_reply.delay(str(conversation.id), message.id)
         return Response(data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
@@ -83,22 +101,37 @@ class ConversationViewSet(
         serializer = MessageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        message = Message.objects.create(
-            conversation=conversation,
-            role=Role.USER,
-            content=serializer.validated_data["content"],
-        )
-        conversation.status = Status.PENDING
-        conversation.error_detail = ""
-        conversation.save(update_fields=["status", "error_detail", "updated_at"])
+        with transaction.atomic():
+            message = Message.objects.create(
+                conversation=conversation,
+                role=Role.USER,
+                content=serializer.validated_data["content"],
+            )
+            conversation.status = Status.PENDING
+            conversation.error_detail = ""
+            conversation.save(update_fields=["status", "error_detail", "updated_at"])
+            self._enqueue_reply(conversation.id, message.id)
 
         data = ConversationSerializer(
             conversation,
             context=self.get_serializer_context(),
         ).data
-        generate_ai_reply.delay(str(conversation.id), message.id)
         return Response(data, status=status.HTTP_201_CREATED)
 
     @staticmethod
+    def _enqueue_reply(conversation_id, message_id) -> None:
+        """Enqueue reply generation only after the surrounding write commits.
+
+        ``on_commit`` prevents a worker from dequeuing before the conversation and
+        message rows are visible (avoids a commit/enqueue race).
+        """
+        transaction.on_commit(
+            lambda: generate_ai_reply.delay(str(conversation_id), message_id),
+        )
+
+    @staticmethod
     def _default_scenario() -> Scenario:
-        return Scenario.objects.get(is_default=True, is_active=True)
+        try:
+            return Scenario.objects.get(is_default=True, is_active=True)
+        except Scenario.DoesNotExist as exc:
+            raise NoDefaultScenarioError from exc
