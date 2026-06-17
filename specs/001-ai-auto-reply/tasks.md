@@ -87,7 +87,7 @@ to fail drives the conversation to `failed` (not stuck pending) without leaking
 
 - [ ] T013 [P] [US1] Implement the provider seam in `maiagent_reply_platform/conversations/services/ai_client.py`: a `ReplyProvider` `Protocol` with `generate(prompt: str, config: dict) -> str`, a concrete `SimulatedReplyProvider` (deterministic-ish reply text honoring `config`, with optional injected latency and a failure flag that raises `AIServiceError`), the `AIServiceError` exception, and `get_provider(scenario) -> ReplyProvider` (the P4 routing seam). Per research.md Decision 3.
 - [ ] T014 [US1] Implement orchestration in `maiagent_reply_platform/conversations/services/reply.py`: build the prompt from the scenario `config` + latest user message, call `get_provider(scenario).generate(...)`, and persist the `assistant` `Message`. Keep it thin and unit-testable (depends on T013).
-- [ ] T015 [US1] Implement the Celery task `generate_ai_reply(self, conversation_id, message_id)` in `maiagent_reply_platform/conversations/tasks.py` with `bind=True`, `autoretry_for=(AIServiceError,)`, `retry_backoff=True`, `max_retries=3`; set `processing` at start, delegate to `services/reply.py`, set `completed` on success, and on final failure set `failed` + sanitized `error_detail`. Mirror `maiagent_reply_platform/users/tasks.py` style (depends on T014).
+- [ ] T015 [US1] Implement the Celery task `generate_ai_reply(self, conversation_id, message_id)` in `maiagent_reply_platform/conversations/tasks.py` with `bind=True`, `autoretry_for=(AIServiceError,)`, `retry_backoff=True`, `max_retries=3`; set `processing` at start, delegate to `services/reply.py`, set `completed` on success, and on final failure set `failed` + sanitized `error_detail`. Mirror `maiagent_reply_platform/users/tasks.py` style (depends on T014). Concurrency safety: append the assistant reply as a new `Message` row (never overwrite) and write status once, so concurrent tasks cannot interleave or clobber a completed reply (see spec.md Edge Cases; verified by T033).
 - [ ] T016 [P] [US1] Implement serializers in `maiagent_reply_platform/conversations/api/serializers.py`: `MessageSerializer` (read), `ConversationSerializer` (read; exposes `id`, `scenario` slug, `status`, nested `messages`, timestamps; NO `error_detail` per FR-014), `ConversationCreateSerializer` (`message` 1–4000 chars required, optional `scenario` slug), and `MessageCreateSerializer` (`content` 1–4000). Validate scenario slug references an existing active scenario, else raise `ValidationError`.
 - [ ] T017 [US1] Implement `ConversationViewSet` in `maiagent_reply_platform/conversations/api/views.py`: `IsAuthenticated`; `get_queryset` filtered to `request.user` with `select_related("scenario", "user").prefetch_related("messages")`; `create` resolves scenario (slug or default), creates the `Conversation` + user `Message`, enqueues `generate_ai_reply`, returns 201 with `pending`; `retrieve`/`list` for polling; a `messages` detail action (`POST /conversations/{id}/messages/`) that appends a user message, resets status to `pending`, and re-enqueues. Lookup field = UUID `id` (depends on T016, T015).
 - [ ] T018 [US1] Register `ConversationViewSet` in `config/api_router.py` (`router.register("conversations", ConversationViewSet)`), mirroring the existing `users` registration.
@@ -155,6 +155,8 @@ writes are rejected 403; reads are allowed to any authenticated user.
 - [ ] T029 Run the full suite with coverage and confirm ≥ 80%: `coverage run -m pytest maiagent_reply_platform/conversations && coverage report`; add targeted tests for any uncovered branches (retry exhaustion, ownership 404, validation 400s).
 - [ ] T030 Execute the quickstart.md verification flow end-to-end (`docker compose -f docker-compose.local.yml up`, migrate, createsuperuser, submit a query via curl, poll until `completed`) and confirm SC-001 (sub-second acknowledgment) and SC-003 (failure reported) hold.
 - [ ] T031 [P] Update `CLAUDE.md` / feature docs if any endpoint or model detail diverged from the design artifacts during implementation (keep design docs authoritative per Principle VII).
+- [ ] T032 [P] Verify SC-006 (responsive at ≥10,000 conversations): add a performance check in `maiagent_reply_platform/conversations/tests/test_performance.py` that bulk-creates ~10,000 conversations (e.g. `bulk_create`) and asserts the first page of `/api/conversations/` returns within a bounded query count (use `assertNumQueries` to confirm no N+1, validating the `select_related`/`prefetch_related` + indexes from research.md Decision 6). Closes analysis gap G1.
+- [ ] T033 [P] Verify the concurrency edge case (spec.md Edge Cases): add a test in `maiagent_reply_platform/conversations/tests/test_tasks.py` confirming that running `generate_ai_reply` against an already-`COMPLETED` conversation, or two reply tasks for the same conversation, never overwrites or interleaves an existing assistant reply (append-only `Message` rows + single guarded status write). Closes analysis gap G2.
 
 ---
 
@@ -237,8 +239,9 @@ Task: "Serializers in conversations/api/serializers.py"                         
 
 ## Summary
 
-- **Total tasks**: 31 (T001–T031)
-- **Setup**: 3 · **Foundational**: 7 · **US1 (P1)**: 9 · **US2 (P2)**: 2 · **US3 (P3)**: 5 · **Polish**: 5
-- **Test tasks**: T010, T011, T012, T020, T022, T027 (+ coverage gate T029)
+- **Total tasks**: 33 (T001–T033)
+- **Setup**: 3 · **Foundational**: 7 · **US1 (P1)**: 9 · **US2 (P2)**: 2 · **US3 (P3)**: 5 · **Polish**: 7
+- **Test tasks**: T010, T011, T012, T020, T022, T027, T032, T033 (+ coverage gate T029)
 - **MVP scope**: Phases 1–3 (T001–T019)
-- **Parallel markers [P]**: T003, T009, T010, T011, T012, T013, T016, T020, T022, T023, T026, T027, T028, T031
+- **Parallel markers [P]**: T003, T009, T010, T011, T012, T013, T016, T020, T022, T023, T026, T027, T028, T031, T032, T033
+- **Analysis remediation**: G1→T032, G2→T033 + T015 note, U1→spec SC-002, C1→plan Constraints

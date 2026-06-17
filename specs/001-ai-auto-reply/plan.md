@@ -39,7 +39,11 @@ conversation list first page responsive with ≥ 10,000 stored conversations (SC
 **Constraints**: Reply generation MUST be asynchronous (Celery task, non-blocking
 submission); the external AI service is simulated (no real credentials); clients retrieve
 replies by polling; external-AI failures resolve to a `failed` status after bounded
-retries (SC-003)
+retries (SC-003). Note on the constitution's 502/503 rule: those upstream HTTP codes
+apply to *synchronous* external calls. Here the AI call happens in the async task, so the
+submission/poll endpoints stay 2xx and an upstream failure is surfaced via
+`status="failed"` on the 200 poll response, not a 5xx — the equivalent guarantee for an
+async flow.
 
 **Scale/Scope**: One new Django app (`conversations`); 3 entities; ~6 REST endpoints;
 target 10k+ conversations without list degradation

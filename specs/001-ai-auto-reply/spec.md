@@ -147,7 +147,9 @@ search, and confirm only matching conversations are returned.
 - Reply retrieval is requested for an unknown conversation identifier → returns a
   not-found response, not a server error.
 - Concurrent background tasks update the same conversation → final state is consistent
-  (no partial or interleaved writes).
+  (no partial or interleaved writes). Safety rests on an append-only message model (each
+  turn is a new `Message` row, never an in-place overwrite) plus a single guarded status
+  write per task, so concurrent tasks cannot interleave or clobber a completed reply.
 
 ## Requirements *(mandatory)*
 
@@ -213,7 +215,9 @@ search, and confirm only matching conversations are returned.
   identifier, in under 1 second under normal load (reply generation continues in the
   background).
 - **SC-002**: For at least 95% of submissions, the generated reply becomes retrievable
-  within the platform's configured generation window after submission.
+  within the platform's configured generation window after submission. The window is
+  defined per scenario via `config.max_latency_ms` (default 5000 ms) and is the upper
+  bound the simulated provider honors before a reply is expected.
 - **SC-003**: 100% of external-AI failures result in a clearly reported failed status on
   retrieval, with no conversation left pending indefinitely.
 - **SC-004**: 100% of invalid submissions (missing fields, oversized content, invalid
