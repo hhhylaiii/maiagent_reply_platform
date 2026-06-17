@@ -31,7 +31,7 @@ services:
     image: maiagent_reply_platform_production_postgres
     container_name: maiagent_reply_platform_local_postgres
     volumes:
-      - maiagent_reply_platform_local_postgres_data:/var/lib/postgresql/data
+      - maiagent_reply_platform_local_postgres_data:/var/lib/postgresql
       - maiagent_reply_platform_local_postgres_data_backups:/backups
     env_file:
       - ./.envs/.local/.postgres
