@@ -276,3 +276,9 @@ maiagent_reply_platform/media/
 .env
 .envs/*
 !.envs/.local/
+
+### Claude Code
+# Personal/local settings — keep shared config (settings.json) tracked
+.claude/settings.local.json
+# Skill scaffolding — noise in PR diffs; keep .specify/ and settings tracked
+.claude/skills/
