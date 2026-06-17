@@ -1,21 +1,21 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: TEMPLATE (uninitialized) → 1.0.0
-Bump rationale: First concrete ratification of the project constitution; all
-  placeholder tokens replaced with project-specific principles.
+Version change: 1.2.0 → 1.3.0
+Bump rationale: Refined "Branching & Merge Discipline" to support one short-lived branch
+  (and one PR) per user story within a feature, using the existing sequential branch
+  numbering. Each user-story branch takes the next zero-padded number with a story-scoped
+  suffix, keeping PRs small and independently reviewable. MINOR bump (materially expanded
+  workflow guidance; no principle removed or redefined).
 
-Modified principles:
-  - [PRINCIPLE_1_NAME] → I. MVP-First, No Overdesign
-  - [PRINCIPLE_2_NAME] → II. Complete & Executable Implementation
-  - [PRINCIPLE_3_NAME] → III. Respect Existing Architecture
-  - [PRINCIPLE_4_NAME] → IV. Robustness & Security
-  - [PRINCIPLE_5_NAME] → V. Test Synchronization
-  - (added)            → VI. Clear Naming & English Documentation
+Principle history:
+  - 1.0.0: I..VI ratified.
+  - 1.1.0: + VII. Documented Design & Optimization Backlog.
+  - 1.2.0: + Development Workflow → Branching & Merge Discipline subsection.
+  - 1.3.0: Branching & Merge Discipline → per-user-story branches with sequential numbering.
 
 Added sections:
-  - Technology & Security Constraints (Section 2)
-  - Development Workflow & Requirements Traceability (Section 3)
+  - Development Workflow & Requirements Traceability → Branching & Merge Discipline
 
 Removed sections: none
 
@@ -95,6 +95,18 @@ Comments MUST explain intent ("why"), not restate the code ("what").
 Rationale: English naming and documentation keep the codebase accessible to all
 collaborators and reviewers and align with the surrounding template conventions.
 
+### VII. Documented Design & Optimization Backlog
+
+The deliverable MUST include concise documentation explaining how the modules interact
+(data model, async reply flow, API surface). A maintained backlog of known optimization
+items and follow-up work MUST be kept, with each item phrased as an actionable ticket
+(what to improve and the responsible owner/role). Deferred bonus features MUST be
+recorded there rather than silently dropped.
+
+Rationale: The task is graded on architecture clarity, maintainability, and the ability
+to identify future improvements; explicit design notes and a triaged backlog make those
+decisions reviewable and demonstrate forward planning without scope creep.
+
 ## Technology & Security Constraints
 
 - Stack baseline: Django + Django REST Framework + Celery, as provided by the
@@ -124,6 +136,36 @@ collaborators and reviewers and align with the surrounding template conventions.
   hardcoded secrets, use type hints, and include tests for any changed business
   logic (Principles IV and V).
 
+### Branching & Merge Discipline
+
+The project uses a single long-lived release branch (`main`) with short-lived
+feature branches merged back after verification:
+
+- **Feature branches MUST be short-lived.** A feature branch's lifetime MUST NOT
+  exceed one iteration cycle. If a change grows large or becomes a significant
+  refactor, it MUST be merged back to `main` promptly rather than accumulating.
+- **Sync daily.** Changes on `main` MUST be merged into each active feature branch
+  at least daily to keep branches close to `main` and minimize merge conflicts.
+- **Merge back only after verification.** A feature branch MUST be merged to `main`
+  only once the feature is verified (tests pass, review approved). Features MUST NOT
+  be rushed in half-done ("不趕鴨子上架"); incomplete work stays out of `main`.
+- **Limited branch count.** The number of concurrent feature branches MUST NOT exceed
+  the number of features actively under development — no stale or speculative branches.
+- **Frequent integration.** Frequent, small merges to `main` are preferred over large,
+  infrequent ones.
+- **Branch naming MUST be feature-based and uniform.** Branches MUST follow
+  `NNN-short-name`, where `NNN` is a zero-padded sequential number and the suffix is a
+  concise, lowercase, hyphen-separated English description (e.g. `001-ai-auto-reply`).
+  The first branch of a feature matches its Spec Kit feature directory name. Names MUST
+  describe the work, not a person, date, or ticket id alone.
+- **One branch (and one PR) per user story.** A feature's user stories MUST each be
+  delivered on their own short-lived branch and merged via a separate, focused PR, so a
+  reviewer can evaluate one story at a time. Each user-story branch takes the next
+  zero-padded sequential number with a story-scoped suffix that ties it to the feature
+  (e.g. for feature `001-ai-auto-reply`: `002-us1-submit-reply`, `003-us2-admin-review`,
+  `004-us3-scenario-mgmt`). Shared setup/foundational work that every story depends on
+  MUST land first (on the feature's base branch) before story branches fork from `main`.
+
 ## Governance
 
 This constitution supersedes other ad-hoc practices for this project. All PRs and
@@ -139,4 +181,4 @@ new principle or materially expanded section, PATCH for clarifications and wordi
 fixes. Dependent templates under `.specify/templates/` MUST be reviewed for
 consistency on every amendment.
 
-**Version**: 1.0.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-17
+**Version**: 1.3.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-17
