@@ -76,7 +76,7 @@ class Conversation(models.Model):
     status = models.CharField(
         _("status"),
         max_length=20,
-        choices=Status.choices,
+        choices=Status,
         default=Status.PENDING,
     )
     error_detail = models.TextField(_("error detail"), blank=True)
@@ -102,7 +102,7 @@ class Message(models.Model):
         on_delete=models.CASCADE,
         related_name="messages",
     )
-    role = models.CharField(_("role"), max_length=20, choices=Role.choices)
+    role = models.CharField(_("role"), max_length=20, choices=Role)
     content = models.TextField(_("content"))
     created_at = models.DateTimeField(auto_now_add=True)
 
