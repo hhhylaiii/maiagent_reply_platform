@@ -1,0 +1,168 @@
+# 產品使用說明文件（User Guide）
+
+> 本文件說明兩類使用者如何操作系統：**終端使用者（透過 API）** 與
+> **業務人員（透過 Django Admin）**。API 欄位層級的契約見
+> [api-reference.md](api-reference.md)。
+
+---
+
+## 1. 系統概觀
+
+MaiAgent Reply Platform 是一個生成式 AI 自動回覆後端。核心流程：
+
+1. 使用者在某個**場景（Scenario）**下送出查詢。
+2. 系統即時記錄查詢並回傳 `pending` 狀態（不阻塞）。
+3. 背景 Celery 任務模擬呼叫 AI，生成回覆並回寫對話。
+4. 使用者**輪詢**對話端點，待狀態轉為 `completed` 即可取得回覆。
+
+對話狀態機：
+
+```
+pending ──任務開始──▶ processing ──回覆寫入──▶ completed
+                          │
+                          └──重試耗盡──▶ failed
+```
+
+## 2. 終端使用者：透過 API 使用
+
+### 2.1 取得認證憑證
+
+所有 API 需認證。以帳密換取 Token：
+
+```bash
+curl -X POST http://localhost:8000/api/auth-token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "<email-or-username>", "password": "<password>"}'
+# → { "token": "<your-token>" }
+```
+
+後續請求帶上標頭：`Authorization: Token <your-token>`。
+（瀏覽器登入後亦可用 Session 認證直接操作 DRF browsable API。）
+
+### 2.2 送出查詢
+
+```bash
+curl -X POST http://localhost:8000/api/conversations/ \
+  -H "Authorization: Token <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "如何重設我的密碼？"}'
+```
+
+回應（201）：
+
+```json
+{
+  "id": "3f9c…uuid",
+  "scenario": "default",
+  "status": "pending",
+  "messages": [
+    { "id": 1, "role": "user", "content": "如何重設我的密碼？", "created_at": "…" }
+  ],
+  "created_at": "…",
+  "updated_at": "…"
+}
+```
+
+- `message`：必填，1–4000 字元。空白或過長會回 400。
+- `scenario`：選填的場景 slug。省略時套用系統**預設場景**；指定不存在或停用的場景回 400。
+
+### 2.3 輪詢取回回覆
+
+以提交回傳的 `id` 查詢：
+
+```bash
+curl http://localhost:8000/api/conversations/<uuid>/ \
+  -H "Authorization: Token <your-token>"
+```
+
+完成後回應（200）會多出一筆 `assistant` 訊息且 `status` 為 `completed`：
+
+```json
+{
+  "id": "3f9c…uuid",
+  "scenario": "default",
+  "status": "completed",
+  "messages": [
+    { "role": "user", "content": "如何重設我的密碼？", "…": "…" },
+    { "role": "assistant", "content": "[simulated-v1] Reply to: …", "…": "…" }
+  ]
+}
+```
+
+**輪詢建議**：每 0.5–1 秒輪詢一次，直到 `status` 為 `completed` 或 `failed`。
+若為 `failed`，回覆不會產生，但**不會**洩漏內部錯誤細節（FR-014）。
+
+### 2.4 多輪對話（追問）
+
+在既有對話上追加一輪：
+
+```bash
+curl -X POST http://localhost:8000/api/conversations/<uuid>/messages/ \
+  -H "Authorization: Token <your-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "那如果我忘記註冊信箱呢？"}'
+```
+
+對話狀態會重置為 `pending` 並重新觸發生成；接著如 2.3 輪詢即可。
+
+### 2.5 列出自己的對話
+
+```bash
+curl "http://localhost:8000/api/conversations/?status=completed&page=1" \
+  -H "Authorization: Token <your-token>"
+```
+
+- 只會列出**自己**的對話（他人對話不可見，retrieve 回 404）。
+- 支援過濾參數：`status`、`scenario`（slug）。
+- 分頁：每頁 20 筆（`page` 參數翻頁）。
+
+### 2.6 查看場景
+
+```bash
+curl http://localhost:8000/api/scenarios/ \
+  -H "Authorization: Token <your-token>"
+```
+
+任何已認證使用者皆可讀取場景清單（僅含啟用中場景）。
+
+## 3. 業務人員：透過 Django Admin 使用
+
+登入 `http://localhost:8000/<ADMIN_URL>/`（需 staff 權限帳號）。
+
+### 3.1 稽核對話（Conversations）
+
+- **列表欄位**：對話 ID、使用者、場景、狀態、建立 / 更新時間。
+- **過濾器**：依 `status`、`scenario`、建立日期過濾；上方有日期階層（date hierarchy）。
+- **搜尋**：可依使用者 email / 名稱、訊息內容搜尋。
+- **單筆檢視**：展開即見完整訊息歷史（唯讀 inline），含 `error_detail`（僅 Admin 可見）。
+- 對話**僅能由 API 產生**，Admin 不可新增、訊息 inline 不可編輯（稽核完整性）。
+
+### 3.2 管理場景（Scenarios）
+
+- **新增 / 編輯場景**：設定 `name`、`slug`（依 name 自動帶入）、`description`、`config`、
+  `is_default`、`is_active`。
+- **單一預設不變式**：將某場景設為 `is_default=True` 時，系統會自動取消其他場景的預設旗標，
+  並由資料庫層 partial unique 約束保證至多一個預設。
+- `config` 為 JSON 物件，驅動回覆生成，常用鍵見下節。
+
+### 3.3 場景 `config` 可用鍵
+
+| 鍵 | 型別 | 用途 |
+|----|------|------|
+| `system_prompt` | string | 串接於使用者訊息前的系統提示 |
+| `model_name` | string | 模擬回覆中標示的模型名（預設 `simulated-v1`） |
+| `max_latency_ms` | int (0–60000) | 模擬延遲上限 |
+| `simulate_latency` | bool | 是否注入延遲（測試用） |
+| `force_failure` | bool | 強制觸發失敗路徑（測試用） |
+
+> `config` 為前向相容的擴充點：未知鍵會被保留，供未來多模型路由（P4）使用。
+> 整體序列化後不可超過 10,000 bytes。
+
+## 4. 互動式 API 文件
+
+服務啟動後，管理者帳號可瀏覽自動產生的 Swagger UI：
+
+- **Swagger UI**：`http://localhost:8000/api/docs/`
+- **OpenAPI schema**：`http://localhost:8000/api/schema/`
+
+（預設僅 `IsAdminUser` 可存取，可於 `SPECTACULAR_SETTINGS` 調整。）

@@ -1,0 +1,59 @@
+# 優化待辦治理（Optimization Backlog）
+
+> 依考題要求「列出能再優化的項目，並模擬開 Ticket 給同事請求支援」，本文件治理所有
+> 延後項目與優化待辦。每項皆對應 GitHub Issue（單一真實來源），本文件為導覽與優先級總表。
+
+---
+
+## 1. 待辦總表
+
+| 編號 | 主題 | 類型 | 優先級 | GitHub Issue |
+|------|------|------|--------|--------------|
+| OPT-003 | 提交端點流量限制（rate limiting） | 安全 | **P0** | [#15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15) |
+| FR-016 / P5 | 對話記錄全文檢索 | 功能（附加挑戰） | P1 | [#16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
+| FR-015 / P4 | 多 AI 模型路由與動態權重 | 功能（附加挑戰） | P1 | [#17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
+| OPT-008 | Celery 重試加指數退避（exponential backoff） | 可靠度 | P2 | [#18](https://github.com/hhhylaiii/maiagent_reply_platform/issues/18) |
+| OPT-001 | 以推播取代輪詢回傳回覆 | UX / 效能 | P2 | [#19](https://github.com/hhhylaiii/maiagent_reply_platform/issues/19) |
+| OPT-004 | Admin date_hierarchy 大資料量隱憂與監控 | 技術債 / 可觀測性 | P3 | [#20](https://github.com/hhhylaiii/maiagent_reply_platform/issues/20) |
+
+> 上表的 OPT 編號沿用 `spec.md` 的「Optimization Backlog」命名；GitHub Issue 為實際追蹤與
+> 指派同事的來源。
+
+## 2. 規格中記錄但尚未開單的優化項
+
+`spec.md` 另記錄下列待辦，於後續排程時再開單：
+
+| 編號 | 主題 | 建議指派 |
+|------|------|----------|
+| OPT-002 | 提交冪等性（idempotency key），避免重送造成重複對話 | API owner |
+| OPT-005 | 全文檢索後端（專用索引而非子字串比對） | Data/search owner |
+| OPT-006 | 模型路由策略引擎（權重 / 路由設定與管理 UX） | AI platform owner |
+| OPT-007 | 對話保留與封存政策（retention / archival） | Data governance owner |
+
+## 3. 優先級判讀
+
+- **P0（先做）**：安全缺口。流量限制（#15）直接關係到濫用防護，應優先補上。
+- **P1**：考題的附加挑戰（多模型路由 #17、全文檢索 #16），展示可擴充性價值。
+  架構已預留縫：`get_provider(scenario)` 與 `Message.content` 分別為兩者的擴充點。
+- **P2**：可靠度與 UX 改善（退避 #18、推播 #19）。
+- **P3**：規模成長後才需處理的技術債（#20）。
+
+## 4. 與架構擴充點的對應
+
+本期已刻意保留的擴充縫，使待辦項目可低成本落地（不需重構核心）：
+
+| 待辦 | 擴充點 | 是否需 schema 變更 |
+|------|--------|--------------------|
+| 多模型路由（P4） | `Scenario.config` 加 `routing` 區塊 + 擴充 `get_provider` | 否 |
+| 全文檢索（P5） | 於 `Message.content` 加搜尋索引（如 PostgreSQL SearchVector） | 是（加索引） |
+| 推播取代輪詢 | API 層加 SSE / WebSocket，生成完成後推送 | 否 |
+| 指數退避 | `tasks.py` 重試迴圈加退避策略 | 否 |
+
+詳見 [`data-model.md` § Notes on Extensibility](../../specs/001-ai-auto-reply/data-model.md)。
+
+## 5. 待辦治理流程
+
+1. 新優化項先記錄於 `spec.md` 的 Optimization Backlog，並於此表登錄。
+2. 排程時開立 GitHub Issue（含類型 / 優先級 / area 標籤、模擬指派同事）。
+3. 動工時依「每項一分支一 PR」紀律處理（見 [governance.md §2](governance.md)）。
+4. 事故 Postmortem 產生的預防行動亦回灌至此 backlog。
