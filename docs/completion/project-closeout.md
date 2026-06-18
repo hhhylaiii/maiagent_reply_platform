@@ -1,0 +1,109 @@
+# 專案結案文件（Project Close-out）
+
+> 本文件為「完工文件」，總結交付成果、驗收對照、測試證據與移交資訊。
+> 系統構成與設計見 [architecture.md](architecture.md)。
+
+---
+
+## 1. 交付摘要
+
+MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，以
+`cookiecutter-django` 為基礎，新增單一 `conversations` app 承載：
+
+- **US1（P1）** 對話提交與非同步 AI 回覆（含失敗 / 重試）
+- **US2（P2）** 業務人員透過 Django Admin 稽核對話
+- **US3（P3）** 場景設定管理（含單一預設不變式與 `config` 驗證）
+
+附加挑戰（P4 多模型路由、P5 全文檢索）依憲章「MVP 優先」延後，架構已預留擴充縫，
+並開立 GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）。
+
+## 2. 需求驗收對照（Traceability）
+
+| 需求 | 實現 | 驗證 |
+|------|------|------|
+| FR-001 提交即落地 | `ConversationViewSet.create`（交易內建立對話 + user 訊息） | `tests/api/test_views.py` |
+| FR-002 對話紀錄欄位 | `Conversation` / `Message` 模型 | `tests/test_models.py` |
+| FR-003 非同步生成 | `generate_ai_reply` Celery 任務 + `on_commit` 派工 | `tests/test_tasks.py` |
+| FR-004 回寫終態 | 任務轉 `completed` / `failed` 並附加 assistant 訊息 | `tests/test_tasks.py` |
+| FR-005/006 提交 + 輪詢 + 狀態 | submit / retrieve 端點與 `status` 欄位 | `tests/api/test_views.py` |
+| FR-007 邊界驗證 | 序列化器（訊息長度、場景、`config`） | `tests/api/test_views.py`、`test_scenarios.py` |
+| FR-008 有界重試 → failed | 任務內重試 3 次後落 `failed` | `tests/test_tasks.py` |
+| FR-009 預設場景 | `_default_scenario` + 資料遷移 `0002` | `tests/api/test_views.py` |
+| FR-010 Admin 稽核 | `ConversationAdmin`（列表 / 過濾 / inline） | `tests/test_admin.py` |
+| FR-011 場景管理 | `ScenarioViewSet` + `ScenarioAdmin` | `tests/api/test_scenarios.py` |
+| FR-012 分頁 | DRF PageNumberPagination（每頁 20） | `tests/test_performance.py` |
+| FR-013 認證 / 授權 | `IsAuthenticated` + 擁有權過濾 + staff 限定 | `tests/api/test_views.py`、`test_scenarios.py` |
+| FR-014 不洩漏 | 序列化器隱藏 `error_detail` | `tests/api/test_views.py` |
+
+成功標準（SC-001~006）驗證集中於 `tests/test_performance.py` 與
+`tests/api/test_openapi.py`（OpenAPI 煙霧測試）。
+
+## 3. 測試證據
+
+| 測試檔 | 範圍 |
+|--------|------|
+| `tests/test_models.py` | 模型規則、單一預設不變式、狀態 |
+| `tests/test_services.py` | provider / `generate_reply` 編排 |
+| `tests/test_tasks.py` | 非同步流程：成功路徑、失敗 → 重試 → failed |
+| `tests/api/test_views.py` | 提交 / 列表 / 取回、驗證 400、認證 401/403、擁有權 404 |
+| `tests/api/test_scenarios.py` | 場景 CRUD、staff 限定、`config` 驗證 |
+| `tests/test_admin.py` | Admin 列表 / 過濾 / 唯讀 inline / 搜尋去重 |
+| `tests/test_performance.py` | 列表效能 / 分頁（SC-006） |
+| `tests/api/test_openapi.py` | OpenAPI schema 煙霧測試 |
+
+**測試覆蓋率**：Phase 6 收尾已將覆蓋率提升至 **100%**
+（見 commit `b0fcaf5 test: add Phase 6 polish … coverage to 100%`），超過 80% 門檻。
+
+執行方式：
+
+```bash
+just pytest                                   # 全測試
+docker compose -f docker-compose.local.yml run --rm django coverage run -m pytest
+docker compose -f docker-compose.local.yml run --rm django coverage report
+```
+
+## 4. 開發過程紀錄
+
+模擬多人協作，以 PR / PR Review 推進，每個 User Story 一條短分支一個 PR：
+
+| PR | 內容 |
+|----|------|
+| #7 | 資料層與 app 骨架（Phase 1–2） |
+| #8 | US1 提交與非同步回覆 |
+| #11 | US2 Admin 稽核 |
+| #12 | US3 場景設定管理 |
+| #13 | 單一預設原子性 + `config` schema 驗證 |
+| （main）| Phase 6 收尾：OpenAPI 煙霧、效能、併發測試、覆蓋率 100% |
+
+完整歷史見 `git log` 與 GitHub PR。
+
+## 5. 交付物清單
+
+| 類別 | 交付物 |
+|------|--------|
+| 程式碼 | `maiagent_reply_platform/conversations/`（models / api / tasks / services / admin） |
+| 設定接線 | `config/api_router.py`、`config/settings/` |
+| 資料遷移 | `conversations/migrations/0001–0003` |
+| 工程規格 | `specs/001-ai-auto-reply/`（spec / plan / research / data-model / quickstart / openapi） |
+| 專案文件 | `docs/`（章程 / 產品 / 維運 / 治理 / 完工五類） |
+| 容器 / 部署 | `docker-compose.{local,production,docs}.yml`、`compose/` |
+| CI | `.github/workflows/ci.yml` |
+| 待辦 | GitHub Issues #15–#20 |
+
+## 6. 已知限制與後續
+
+- 回覆採輪詢（即時推播延後，OPT-001 / #19）。
+- 提交端點尚無流量限制（OPT-003 / #15，**P0** 安全待辦）。
+- 外部 AI 為模擬實作（整合邊界可替換）。
+- 可觀測性僅 Flower + 日誌（結構化日誌 / 追蹤待補，OPT-004 / #20）。
+- 資料保留 / 封存政策待定義（OPT-007）。
+
+完整待辦與優先級見 [governance/backlog.md](../governance/backlog.md)。
+
+## 7. 移交（Handover）
+
+- **快速上手**：[product/user-guide.md](../product/user-guide.md)、
+  [`specs/001-ai-auto-reply/quickstart.md`](../../specs/001-ai-auto-reply/quickstart.md)
+- **部署 / 維運**：[operations/](../operations/)
+- **架構理解**：[architecture.md](architecture.md)
+- **接手待辦**：[governance/backlog.md](../governance/backlog.md) → GitHub Issues

@@ -1,0 +1,155 @@
+# 部署文件（Deployment Guide）
+
+> 本文件涵蓋本地開發與正式環境的部署流程。基礎架構元件與拓樸見
+> [infrastructure.md](infrastructure.md)；故障與資料復原見
+> [disaster-recovery.md](disaster-recovery.md)。
+
+---
+
+## 1. 部署方式總覽
+
+| 環境 | Compose 檔 | 用途 |
+|------|-----------|------|
+| 本地開發 | `docker-compose.local.yml` | 開發、測試、CI |
+| 正式 | `docker-compose.production.yml` | 線上部署 |
+| 文件 | `docker-compose.docs.yml` | Sphinx 文件建置 |
+
+技術堆疊：Python 3.14、Django 6.0.6、DRF 3.17.1、Celery 5.6.3 + Redis 8、PostgreSQL 18。
+
+## 2. 前置需求
+
+- Docker 與 Docker Compose
+- （可選）`just` 任務執行器與 `uv` 套件管理器
+- 環境變數檔（見 §5）
+
+## 3. 本地部署
+
+```bash
+# 1. 啟動完整堆疊（django + postgres + redis + celeryworker + celerybeat + flower + mailpit）
+docker compose -f docker-compose.local.yml up
+
+# 2. 套用資料庫遷移（另開終端機）
+docker compose -f docker-compose.local.yml run --rm django python manage.py migrate
+
+# 3. 建立超級使用者（供 Admin 與場景管理）
+docker compose -f docker-compose.local.yml run --rm django python manage.py createsuperuser
+```
+
+或使用 `justfile` 簡化（預設 `COMPOSE_FILE=docker-compose.local.yml`）：
+
+```bash
+just up                       # 背景啟動
+just manage migrate           # 執行 manage.py 指令
+just manage createsuperuser
+just logs                     # 追蹤日誌
+just down                     # 停止
+```
+
+服務埠：
+
+| 服務 | URL |
+|------|-----|
+| Django | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/api/docs/ |
+| Flower（Celery 監控） | http://localhost:5555 |
+| Mailpit（開發郵件） | http://localhost:8025 |
+
+### 預設場景
+
+P1 流程需要一個 `is_default=True` 的場景。資料遷移
+`0002_default_scenario.py` 已建立預設場景；亦可於 Admin
+（`/admin/conversations/scenario/`）手動建立或調整。
+
+## 4. 正式部署
+
+```bash
+# 1. 建置映像
+docker compose -f docker-compose.production.yml build
+
+# 2. 啟動堆疊
+docker compose -f docker-compose.production.yml up -d
+
+# 3. 遷移（首次與每次 schema 變更）
+docker compose -f docker-compose.production.yml run --rm django python manage.py migrate
+```
+
+正式堆疊服務：`django`（gunicorn）、`postgres`、`redis`、`celeryworker`、
+`celerybeat`、`flower`、`traefik`（TLS / 反向代理）、`nginx`（媒體靜態檔）。
+入口埠 80 / 443（traefik），5555（flower）。
+
+### 部署檢查清單
+
+- [ ] 所有必填環境變數已設定（§5），且 `DJANGO_SECRET_KEY` 為強隨機值
+- [ ] `DJANGO_ALLOWED_HOSTS` 已設定為正式網域
+- [ ] `DJANGO_SECURE_SSL_REDIRECT` 等安全旗標啟用（見 `config/settings/production.py`）
+- [ ] 資料庫遷移已套用且 `makemigrations --check` 無待生成遷移
+- [ ] Celery worker / beat 正常連線 Redis（Flower 可見）
+- [ ] 已建立預設場景
+- [ ] 備份排程已啟用（見 [disaster-recovery.md](disaster-recovery.md)）
+
+## 5. 環境變數
+
+環境變數檔位於 `.envs/`（不入版控）：
+
+```
+.envs/
+├── .local/
+│   ├── .django       # DJANGO_*, CELERY_*, REDIS_URL …
+│   └── .postgres     # POSTGRES_DB / USER / PASSWORD / HOST / PORT
+└── .production/
+    ├── .django
+    └── .postgres
+```
+
+正式環境關鍵變數（節錄）：
+
+| 變數 | 說明 |
+|------|------|
+| `DJANGO_SECRET_KEY` | Django 密鑰（必填、強隨機） |
+| `DJANGO_ALLOWED_HOSTS` | 允許的主機名 |
+| `DATABASE_URL` / `POSTGRES_*` | PostgreSQL 連線 |
+| `REDIS_URL` | Celery broker / result backend |
+| `CELERY_BROKER_URL` | 預設取自 `REDIS_URL` |
+| `DJANGO_SECURE_SSL_REDIRECT` 等 | 安全標頭 / HTTPS 強制 |
+
+> 正式環境多份 `.env` 合併由 `merge_production_dotenvs_in_dotenv.py` 處理。
+> 機密一律以環境變數注入，**嚴禁**硬編碼於程式碼（見 [governance/governance.md](../governance/governance.md)）。
+
+## 6. 資料庫遷移管理
+
+```bash
+# 檢查是否有未產生的遷移（CI 會強制此檢查）
+docker compose -f docker-compose.local.yml run --rm django python manage.py makemigrations --check
+
+# 產生與套用
+just manage makemigrations
+just manage migrate
+```
+
+`conversations` app 既有遷移：
+
+| 遷移 | 內容 |
+|------|------|
+| `0001_initial` | Scenario / Conversation / Message 與索引 |
+| `0002_default_scenario` | 建立預設場景（資料遷移） |
+| `0003_scenario_unique_default` | 單一預設的 partial unique 約束 |
+
+## 7. CI/CD
+
+`.github/workflows/ci.yml` 在 PR 與 push 至 `main` 時執行：
+
+1. **linter** — pre-commit（ruff、django-upgrade 等）
+2. **pytest** — 於 `docker-compose.local.yml` 中：
+   - `makemigrations --check`（缺遷移即失敗）
+   - `migrate`
+   - `pytest`（全測試）
+
+> CI 注意事項：任何 pre-commit 自動修正造成的 diff 都會使 CI 失敗；
+> 提交前請先在本地跑 `pre-commit run --all-files`。
+
+## 8. 滾動更新與回滾
+
+- **更新**：建置新映像 → 套用遷移（須向後相容）→ 重啟服務。
+- **回滾**：切回前一版映像標籤並重啟；若遷移不可逆，依
+  [disaster-recovery.md](disaster-recovery.md) 的還原程序處理資料。
+- 遷移原則：採**向後相容**（先加欄位、後切流量、再清理），避免破壞性 schema 變更導致回滾困難。
