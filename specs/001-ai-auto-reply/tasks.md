@@ -133,14 +133,14 @@ writes are rejected 403; reads are allowed to any authenticated user.
 
 ### Tests for User Story 3 (write first) ⚠️
 
-- [ ] T022 [P] [US3] Scenario API tests in `maiagent_reply_platform/conversations/tests/api/test_scenarios.py`: list scenarios as authenticated user (200); create/update as staff (201/200); create/update as non-staff → 403 (FR-013); retrieve by slug (200) and unknown slug → 404; creating a second `is_default=True` enforces the single-default invariant; a query referencing the new active scenario records that scenario.
+- [X] T022 [P] [US3] Scenario API tests in `maiagent_reply_platform/conversations/tests/api/test_scenarios.py`: list scenarios as authenticated user (200); create/update as staff (201/200); create/update as non-staff → 403 (FR-013); retrieve by slug (200) and unknown slug → 404; creating a second `is_default=True` enforces the single-default invariant; a query referencing the new active scenario records that scenario.
 
 ### Implementation for User Story 3
 
-- [ ] T023 [P] [US3] Add `ScenarioSerializer` (read) and `ScenarioWriteSerializer` (write: `name`, `slug` required; `description`, `config`, `is_default`, `is_active`) to `maiagent_reply_platform/conversations/api/serializers.py` per the contract schema.
-- [ ] T024 [US3] Implement `ScenarioViewSet` in `maiagent_reply_platform/conversations/api/views.py`: `lookup_field="slug"`; read (`list`/`retrieve`) allowed to any authenticated user; write (`create`/`update`/`partial_update`) restricted to staff via `IsAdminUser` (per-action `get_permissions`); list returns active scenarios (depends on T023).
-- [ ] T025 [US3] Register `ScenarioViewSet` in `config/api_router.py` (`router.register("scenarios", ScenarioViewSet)`).
-- [ ] T026 [P] [US3] Add `ScenarioAdmin` to `maiagent_reply_platform/conversations/admin.py` with `list_display` (name, slug, is_default, is_active, updated_at), `prepopulated_fields={"slug": ("name",)}`, and `list_filter` (is_default, is_active) for staff management (FR-011).
+- [X] T023 [P] [US3] Add `ScenarioSerializer` (read) and `ScenarioWriteSerializer` (write: `name`, `slug` required; `description`, `config`, `is_default`, `is_active`) to `maiagent_reply_platform/conversations/api/serializers.py` per the contract schema.
+- [X] T024 [US3] Implement `ScenarioViewSet` in `maiagent_reply_platform/conversations/api/views.py`: `lookup_field="slug"`; read (`list`/`retrieve`) allowed to any authenticated user; write (`create`/`update`/`partial_update`) restricted to staff via `IsAdminUser` (per-action `get_permissions`); list returns active scenarios (depends on T023).
+- [X] T025 [US3] Register `ScenarioViewSet` in `config/api_router.py` (`router.register("scenarios", ScenarioViewSet)`).
+- [X] T026 [P] [US3] Add `ScenarioAdmin` to `maiagent_reply_platform/conversations/admin.py` with `list_display` (name, slug, is_default, is_active, updated_at), `prepopulated_fields={"slug": ("name",)}`, and `list_filter` (is_default, is_active) for staff management (FR-011).
 
 **Checkpoint**: All three user stories function independently.
 

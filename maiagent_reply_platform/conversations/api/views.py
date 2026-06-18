@@ -7,6 +7,8 @@ from rest_framework.exceptions import APIException
 from rest_framework.mixins import CreateModelMixin
 from rest_framework.mixins import ListModelMixin
 from rest_framework.mixins import RetrieveModelMixin
+from rest_framework.mixins import UpdateModelMixin
+from rest_framework.permissions import IsAdminUser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import GenericViewSet
@@ -21,6 +23,8 @@ from maiagent_reply_platform.conversations.tasks import generate_ai_reply
 from .serializers import ConversationCreateSerializer
 from .serializers import ConversationSerializer
 from .serializers import MessageCreateSerializer
+from .serializers import ScenarioSerializer
+from .serializers import ScenarioWriteSerializer
 
 
 class NoDefaultScenarioError(APIException):
@@ -135,3 +139,54 @@ class ConversationViewSet(
             return Scenario.objects.get(is_default=True, is_active=True)
         except Scenario.DoesNotExist as exc:
             raise NoDefaultScenarioError from exc
+
+
+class ScenarioViewSet(
+    CreateModelMixin,
+    RetrieveModelMixin,
+    ListModelMixin,
+    UpdateModelMixin,
+    GenericViewSet,
+):
+    """Manage reply scenarios (FR-011, FR-013).
+
+    Reads are open to any authenticated user; writes are staff-only. The list
+    surfaces active scenarios only, while retrieve/update can reach an inactive
+    one by slug so staff can reactivate it. Listing returns a plain array (no
+    pagination) per the contract.
+    """
+
+    lookup_field = "slug"
+    pagination_class = None
+
+    def get_permissions(self):
+        if self.action in ("create", "update", "partial_update"):
+            return [IsAdminUser()]
+        return [IsAuthenticated()]
+
+    def get_serializer_class(self):
+        if self.action in ("create", "update", "partial_update"):
+            return ScenarioWriteSerializer
+        return ScenarioSerializer
+
+    def get_queryset(self):
+        queryset = Scenario.objects.all()
+        if self.action == "list":
+            queryset = queryset.filter(is_active=True)
+        return queryset
+
+    def create(self, request, *args, **kwargs):
+        write = self.get_serializer(data=request.data)
+        write.is_valid(raise_exception=True)
+        scenario = write.save()
+        read = ScenarioSerializer(scenario, context=self.get_serializer_context())
+        return Response(read.data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        write = self.get_serializer(instance, data=request.data, partial=partial)
+        write.is_valid(raise_exception=True)
+        scenario = write.save()
+        read = ScenarioSerializer(scenario, context=self.get_serializer_context())
+        return Response(read.data)
