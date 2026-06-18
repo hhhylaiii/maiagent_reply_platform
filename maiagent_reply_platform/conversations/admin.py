@@ -4,6 +4,7 @@ from django.contrib import admin
 
 from .models import Conversation
 from .models import Message
+from .models import Scenario
 
 
 class MessageInline(admin.TabularInline):
@@ -56,3 +57,15 @@ class ConversationAdmin(admin.ModelAdmin):
     def has_add_permission(self, request) -> bool:
         # Conversations originate from the API, never the admin.
         return False
+
+
+@admin.register(Scenario)
+class ScenarioAdmin(admin.ModelAdmin):
+    """Staff management of reply scenarios (FR-011)."""
+
+    list_display = ("name", "slug", "is_default", "is_active", "updated_at")
+    list_filter = ("is_default", "is_active")
+    search_fields = ("name", "slug")
+    prepopulated_fields = {"slug": ("name",)}
+    readonly_fields = ("created_at", "updated_at")
+    ordering = ("name",)

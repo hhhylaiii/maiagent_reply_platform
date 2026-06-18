@@ -58,3 +58,33 @@ class MessageCreateSerializer(serializers.Serializer):
     """Validate a follow-up user message."""
 
     content = serializers.CharField(min_length=1, max_length=MESSAGE_MAX_LENGTH)
+
+
+class ScenarioSerializer(serializers.ModelSerializer[Scenario]):
+    """Read serializer exposing a scenario's full settings (FR-011)."""
+
+    class Meta:
+        model = Scenario
+        fields = [
+            "slug",
+            "name",
+            "description",
+            "config",
+            "is_default",
+            "is_active",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+
+class ScenarioWriteSerializer(serializers.ModelSerializer[Scenario]):
+    """Write serializer for staff-managed scenario create/update.
+
+    ``name`` and ``slug`` are required; the single-default invariant is enforced
+    by ``Scenario.save()`` so it is not duplicated here.
+    """
+
+    class Meta:
+        model = Scenario
+        fields = ["name", "slug", "description", "config", "is_default", "is_active"]
