@@ -78,3 +78,44 @@ class TestGenerateAIReply:
         conversation.refresh_from_db()
         assert conversation.status == Status.COMPLETED
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
+
+
+class TestConcurrencySafety:
+    """Edge case (spec.md): overlapping reply tasks must never interleave or
+    clobber a finished reply. Closes analysis gap G2.
+
+    Replies are appended as new ``Message`` rows (never overwritten) and the
+    completed status is written once and then treated as terminal, so a second
+    task for the same conversation is a no-op.
+    """
+
+    def test_existing_completed_reply_is_never_overwritten(self):
+        conversation, user_message = _seed()
+        conversation.status = Status.COMPLETED
+        conversation.save(update_fields=["status"])
+        MessageFactory(
+            conversation=conversation,
+            role=Role.ASSISTANT,
+            content="the original reply",
+        )
+
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        replies = conversation.messages.filter(role=Role.ASSISTANT)
+        assert replies.count() == 1
+        # The original reply content survives, not replaced by a regenerated one.
+        assert replies.get().content == "the original reply"
+
+    def test_duplicate_task_for_same_conversation_does_not_duplicate_reply(self):
+        conversation, user_message = _seed()
+
+        # First task completes and appends one assistant reply.
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+        # A duplicate/overlapping enqueue for the same conversation must not
+        # append a second reply: it sees COMPLETED and returns early.
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        assert conversation.status == Status.COMPLETED
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1

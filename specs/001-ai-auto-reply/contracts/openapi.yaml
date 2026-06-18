@@ -48,6 +48,7 @@ paths:
               schema: { $ref: '#/components/schemas/Conversation' }
         '400': { description: Invalid input (empty/oversized message, unknown/inactive scenario) }
         '401': { description: Authentication required }
+        '503': { description: No active default scenario is configured (server misconfiguration) }
 
   /conversations/{id}/:
     parameters:
