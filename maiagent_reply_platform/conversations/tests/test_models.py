@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import pytest
+from django.db import IntegrityError
+from django.db import transaction
 
 from maiagent_reply_platform.conversations.models import Conversation
 from maiagent_reply_platform.conversations.models import Message
@@ -37,6 +39,29 @@ class TestScenario:
         default.refresh_from_db()
         assert default.is_default is True
         assert Scenario.objects.filter(is_default=True).count() == 1
+
+    def test_promoting_existing_scenario_to_default_unsets_previous(self):
+        previous = ScenarioFactory(is_default=True)
+        promoted = ScenarioFactory(is_default=False)
+
+        promoted.is_default = True
+        promoted.save()
+
+        previous.refresh_from_db()
+        assert previous.is_default is False
+        assert Scenario.objects.filter(is_default=True).count() == 1
+
+    def test_db_constraint_blocks_two_defaults(self):
+        """The partial unique constraint rejects a second default written via a
+        raw ``update()`` that bypasses ``save()``'s single-default logic."""
+        Scenario.objects.all().delete()
+        first = ScenarioFactory(slug="first", is_default=False)
+        second = ScenarioFactory(slug="second", is_default=False)
+
+        Scenario.objects.filter(pk=first.pk).update(is_default=True)
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            Scenario.objects.filter(pk=second.pk).update(is_default=True)
 
 
 class TestConversation:

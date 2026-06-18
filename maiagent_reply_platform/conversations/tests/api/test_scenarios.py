@@ -152,6 +152,88 @@ class TestUpdateScenario:
         assert scenario.config["max_latency_ms"] == original_latency
 
 
+class TestScenarioConfigValidation:
+    def test_valid_known_keys_are_accepted(self, staff_client):
+        payload = {
+            "name": "Valid Config",
+            "slug": "valid-config",
+            "config": {
+                "system_prompt": "Be concise.",
+                "model_name": "simulated-v1",
+                "max_latency_ms": 250,
+                "simulate_latency": True,
+                "force_failure": False,
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_201_CREATED
+
+    def test_non_object_config_is_rejected(self, staff_client):
+        payload = {"name": "Bad", "slug": "bad", "config": "not-an-object"}
+        response = staff_client.post(LIST_URL, payload, format="json")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "config" in response.json()
+
+    def test_wrong_type_on_known_key_is_rejected(self, staff_client):
+        payload = {
+            "name": "Bad Prompt",
+            "slug": "bad-prompt",
+            "config": {"system_prompt": 123},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "config" in response.json()
+
+    def test_non_integer_latency_is_rejected(self, staff_client):
+        payload = {
+            "name": "Bad Latency",
+            "slug": "bad-latency",
+            "config": {"max_latency_ms": "fast"},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_boolean_latency_is_rejected(self, staff_client):
+        # bool is a subclass of int, so it must be rejected explicitly.
+        payload = {
+            "name": "Bool Latency",
+            "slug": "bool-latency",
+            "config": {"max_latency_ms": True},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_out_of_range_latency_is_rejected(self, staff_client):
+        payload = {
+            "name": "Slow",
+            "slug": "slow",
+            "config": {"max_latency_ms": 10_000_000},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_oversized_config_is_rejected(self, staff_client):
+        payload = {
+            "name": "Huge",
+            "slug": "huge",
+            "config": {"system_prompt": "x" * 20_000},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_unknown_keys_are_allowed(self, staff_client):
+        # Forward-compatible extension point for P4 multi-model routing.
+        payload = {
+            "name": "Future",
+            "slug": "future",
+            "config": {"routing_strategy": "weighted", "weight": 0.7},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_201_CREATED
+
+
 class TestScenarioDrivesGeneration:
     def test_query_records_referenced_scenario(self, client):
         ScenarioFactory.create(slug="vip", is_active=True)
