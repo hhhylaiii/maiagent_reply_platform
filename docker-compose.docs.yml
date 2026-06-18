@@ -8,7 +8,8 @@ services:
     env_file:
       - ./.envs/.local/.django
     volumes:
-      - /app/.venv
+      # Only /app subdirectories are bind-mounted below, so nothing shadows the
+      # in-image /app/.venv; the fragile anonymous venv volume is unnecessary.
       - ./docs:/docs:z
       - ./config:/app/config:z
       - ./maiagent_reply_platform:/app/maiagent_reply_platform:z

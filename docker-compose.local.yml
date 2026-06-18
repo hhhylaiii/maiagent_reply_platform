@@ -15,7 +15,8 @@ services:
       - redis
       - mailpit
     volumes:
-      - /app/.venv
+      # The virtualenv lives at /venv (set in the Dockerfile), outside this bind
+      # mount, so no anonymous `- /app/.venv` volume is needed to shield it.
       - .:/app:z
     env_file:
       - ./.envs/.local/.django
