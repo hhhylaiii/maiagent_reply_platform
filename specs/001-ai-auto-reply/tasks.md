@@ -110,11 +110,11 @@ query + reply messages.
 
 ### Tests for User Story 2 (write first) ⚠️
 
-- [ ] T020 [P] [US2] Admin tests in `maiagent_reply_platform/conversations/tests/test_admin.py`: a staff client can load the conversation changelist (200), list filters by status/scenario work, search returns expected rows, and the change view shows inline messages (use the Django test client logged in as staff; mirror `maiagent_reply_platform/users/tests/test_admin.py`).
+- [X] T020 [P] [US2] Admin tests in `maiagent_reply_platform/conversations/tests/test_admin.py`: a staff client can load the conversation changelist (200), list filters by status/scenario work, search returns expected rows, and the change view shows inline messages (use the Django test client logged in as staff; mirror `maiagent_reply_platform/users/tests/test_admin.py`).
 
 ### Implementation for User Story 2
 
-- [ ] T021 [US2] Implement admin in `maiagent_reply_platform/conversations/admin.py`: register `ConversationAdmin` with `list_display` (user, scenario, status, created_at, updated_at), `list_filter` (status, scenario, created_at), `search_fields` (user email/username, message content), `list_per_page` for pagination (FR-012), `date_hierarchy`, read-only timestamps/error_detail, and a `MessageInline` (read-only) to inspect the full turn history.
+- [X] T021 [US2] Implement admin in `maiagent_reply_platform/conversations/admin.py`: register `ConversationAdmin` with `list_display` (user, scenario, status, created_at, updated_at), `list_filter` (status, scenario, created_at), `search_fields` (user email/username, message content), `list_per_page` for pagination (FR-012), `date_hierarchy`, read-only timestamps/error_detail, and a `MessageInline` (read-only) to inspect the full turn history.
 
 **Checkpoint**: US1 and US2 both work independently; staff can monitor history.
 
