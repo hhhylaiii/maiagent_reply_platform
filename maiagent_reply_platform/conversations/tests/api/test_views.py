@@ -68,6 +68,16 @@ class TestSubmitQuery:
         assert response.status_code == status.HTTP_201_CREATED
         assert response.json()["scenario"] == "default"
 
+    def test_explicit_null_scenario_applies_default(self, client, default_scenario):
+        response = client.post(
+            LIST_URL,
+            {"message": "hi", "scenario": None},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.json()["scenario"] == "default"
+
     def test_explicit_active_scenario_is_used(self, client, default_scenario):
         ScenarioFactory(slug="support", is_active=True)
 
@@ -189,6 +199,35 @@ class TestRetrieveConversation:
         assert response.status_code == status.HTTP_200_OK
         body = response.json()
         assert set(body) >= {"count", "next", "previous", "results"}
+
+
+class TestListFilters:
+    """The list endpoint supports filtering by status and scenario slug
+    (contract query params; backs staff oversight in US2)."""
+
+    def test_filter_by_status(self, client, user):
+        ConversationFactory(user=user, status=Status.COMPLETED)
+        ConversationFactory(user=user, status=Status.FAILED)
+
+        response = client.get(LIST_URL, {"status": Status.COMPLETED})
+
+        assert response.status_code == status.HTTP_200_OK
+        results = response.json()["results"]
+        assert len(results) == 1
+        assert results[0]["status"] == Status.COMPLETED
+
+    def test_filter_by_scenario_slug(self, client, user):
+        alpha = ScenarioFactory(slug="alpha")
+        beta = ScenarioFactory(slug="beta")
+        ConversationFactory(user=user, scenario=alpha)
+        ConversationFactory(user=user, scenario=beta)
+
+        response = client.get(LIST_URL, {"scenario": "alpha"})
+
+        assert response.status_code == status.HTTP_200_OK
+        results = response.json()["results"]
+        assert len(results) == 1
+        assert results[0]["scenario"] == "alpha"
 
 
 class TestFollowUpMessage:
