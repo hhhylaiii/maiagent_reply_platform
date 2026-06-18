@@ -11,6 +11,7 @@ from rest_framework.mixins import UpdateModelMixin
 from rest_framework.permissions import IsAdminUser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.viewsets import GenericViewSet
 
 from maiagent_reply_platform.conversations.models import Conversation
@@ -53,7 +54,19 @@ class ConversationViewSet(
 
     permission_classes = [IsAuthenticated]
     serializer_class = ConversationSerializer
+    throttle_classes = [ScopedRateThrottle]
     lookup_field = "pk"
+
+    # Write actions enqueue a paid external AI call; reads do not. Each gets its
+    # own throttle scope (rates configured in settings.REST_FRAMEWORK).
+    SUBMIT_ACTIONS = frozenset({"create", "messages"})
+
+    def get_throttles(self):
+        if self.action in self.SUBMIT_ACTIONS:
+            self.throttle_scope = "conversation_submit"
+        else:
+            self.throttle_scope = "conversation_read"
+        return super().get_throttles()
 
     def get_queryset(self):
         queryset = (

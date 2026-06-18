@@ -340,6 +340,19 @@ REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    # Throttle rates are env-overridable so ops can tune them per environment
+    # without a code change. Submit endpoints each enqueue a paid external AI
+    # call, so they get a tight scope; read endpoints get a looser one.
+    "DEFAULT_THROTTLE_RATES": {
+        "conversation_submit": env(
+            "DRF_THROTTLE_CONVERSATION_SUBMIT",
+            default="30/min",
+        ),
+        "conversation_read": env(
+            "DRF_THROTTLE_CONVERSATION_READ",
+            default="120/min",
+        ),
+    },
 }
 
 # django-cors-headers - https://github.com/adamchainz/django-cors-headers#setup

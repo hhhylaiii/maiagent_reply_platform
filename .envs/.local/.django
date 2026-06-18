@@ -6,6 +6,13 @@ IPYTHONDIR=/app/.ipython
 # ------------------------------------------------------------------------------
 REDIS_URL=redis://redis:6379/0
 
+# API rate limiting (DRF throttling)
+# ------------------------------------------------------------------------------
+# Submit endpoints each enqueue a paid external AI call; reads do not. Tune the
+# per-user rates here (DRF format "<number>/<period>", e.g. 30/min, 1000/hour).
+# DRF_THROTTLE_CONVERSATION_SUBMIT=30/min
+# DRF_THROTTLE_CONVERSATION_READ=120/min
+
 # Celery
 # ------------------------------------------------------------------------------
 
