@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.db import models
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 
 
@@ -27,8 +28,9 @@ class Scenario(models.Model):
     """A named configuration that drives reply generation.
 
     Carries generation parameters in ``config`` and acts as the extension point
-    for later multi-model routing (P4). Exactly one active scenario is the
-    default, enforced in ``save()``.
+    for later multi-model routing (P4). At most one scenario is the default,
+    enforced in ``save()`` and guaranteed at the database level by a partial
+    unique constraint.
     """
 
     name = models.CharField(_("name"), max_length=100, unique=True)
@@ -42,6 +44,17 @@ class Scenario(models.Model):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            # Hard guarantee at the DB level: at most one row may have
+            # is_default=True. Backs up the application-level unset in save()
+            # and rejects any concurrent write that would create a second
+            # default (which save()'s row-lock window cannot otherwise cover).
+            models.UniqueConstraint(
+                fields=["is_default"],
+                condition=models.Q(is_default=True),
+                name="unique_default_scenario",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.name
@@ -49,14 +62,18 @@ class Scenario(models.Model):
     def save(self, *args, **kwargs) -> None:
         """Persist the scenario, enforcing the single-default invariant.
 
-        Setting ``is_default=True`` unsets it on every other scenario so that at
-        most one default exists at any time.
+        When ``is_default=True``, any other current default is unset *before*
+        this row is written, all within one transaction. Doing the unset first
+        keeps the partial unique constraint from tripping on the normal
+        single-writer path, while the constraint still rejects a genuinely
+        concurrent attempt to create a second default.
         """
-        super().save(*args, **kwargs)
-        if self.is_default:
-            Scenario.objects.exclude(pk=self.pk).filter(is_default=True).update(
-                is_default=False,
-            )
+        with transaction.atomic():
+            if self.is_default:
+                Scenario.objects.filter(is_default=True).exclude(pk=self.pk).update(
+                    is_default=False,
+                )
+            super().save(*args, **kwargs)
 
 
 class Conversation(models.Model):
