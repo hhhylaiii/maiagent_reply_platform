@@ -89,15 +89,16 @@ just down                  # 停止
 
 服務埠：
 
-| 服務 | URL |
-|------|-----|
-| API / 站台 | http://localhost:8000 |
-| Swagger UI | http://localhost:8000/api/docs/ |
-| OpenAPI schema | http://localhost:8000/api/schema/ |
-| Django Admin | http://localhost:8000/admin/ |
-| Flower（Celery 監控） | http://localhost:5555 |
-| Mailpit（開發郵件） | http://localhost:8025 |
+| 服務 | URL | 說明 |
+|------|-----|------|
+| Swagger UI | http://localhost:8000/api/docs/ | 互動式 API 文件，**從這裡開始操作 API** |
+| OpenAPI schema | http://localhost:8000/api/schema/ | 機器可讀的 OpenAPI（YAML），供 Postman/Insomnia 匯入或 SDK 產生；瀏覽器會直接下載檔案，人請改看上方 Swagger UI |
+| Django Admin | http://localhost:8000/admin/ | 後台管理，以超級使用者登入 |
+| Flower（Celery 監控） | http://localhost:5555 | 需 Basic Auth；帳密見 `.envs/.local/.django` 的 `CELERY_FLOWER_USER` / `CELERY_FLOWER_PASSWORD` |
+| Mailpit（開發郵件） | http://localhost:8025 | 攔截開發環境寄出的郵件；初始為空，需先觸發寄信流程（如 `/accounts/signup/` 註冊或密碼重設）才會出現信件 |
 
+> 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。
+>
 > P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 已建立預設場景。
 
 ### 試用核心流程
