@@ -1,90 +1,192 @@
 # MaiAgent Reply Platform
 
-Gen AI auto-reply platform backend for customer service and knowledge management
+> Gen AI auto-reply platform backend for customer service and knowledge management.
 
 [![Built with Cookiecutter Django](https://img.shields.io/badge/built%20with-Cookiecutter%20Django-ff69b4.svg?logo=cookiecutter)](https://github.com/cookiecutter/cookiecutter-django/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 License: MIT
 
-## Settings
+---
 
-Moved to [settings](https://cookiecutter-django.readthedocs.io/en/latest/1-getting-started/settings.html).
+## 專案簡介
 
-## Basic Commands
+MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使用者在某個**場景
+（Scenario）**下送出查詢，系統即時記錄並回傳 `pending`（不阻塞），由背景 Celery 任務
+模擬呼叫外部 AI 生成回覆並回寫對話，使用者再以**輪詢**取回結果。業務人員透過 Django
+Admin 稽核對話與管理場景設定。
 
-### Setting Up Your Users
+核心流程：
 
-- To create a **normal user account**, just go to Sign Up and fill out the form. Once you submit it, you'll see a "Verify Your E-mail Address" page. Go to your console to see a simulated email verification message. Copy the link into your browser. Now the user's email should be verified and ready to go.
+```
+使用者 ──POST 查詢──▶ API（即時落地, status=pending）──派工──▶ Celery worker
+                                                                  │ 模擬 AI 生成
+使用者 ◀──輪詢取回（status=completed + 回覆）──── API ◀──回寫──────┘
+```
 
-- To create a **superuser account**, use this command:
+對話狀態機：`pending → processing → completed`，失敗則 `pending/processing → failed`（重試 3 次後）。
 
-      uv run python manage.py createsuperuser
+### 主要特性
 
-For convenience, you can keep your normal user logged in on Chrome and your superuser logged in on Firefox (or similar), so that you can see how the site behaves for both kinds of users.
+- **非同步回覆**：提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成，失敗有界重試後落 `failed`。
+- **彈性資料模型**：`Scenario` + `Conversation` + `Message`（附加式，支援多輪對話）。
+- **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
+- **可擴充**：AI provider 置於 `get_provider(scenario)` 抽象縫後，未來接真實模型 / 多模型路由
+  （P4）不需改動核心。
+- **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
+- **自動 API 文件**：drf-spectacular 產生 OpenAPI schema 與 Swagger UI。
 
-### Type checks
+## 技術堆疊
 
-Running type checks with mypy:
+Python 3.14 · Django 6.0.6 · Django REST Framework 3.17.1 · Celery 5.6.3 · Redis 8 ·
+PostgreSQL 18 · drf-spectacular · Docker Compose
 
-    uv run mypy maiagent_reply_platform
+## 專案文件
 
-### Test coverage
+完整文件位於 [`docs/`](docs/README.md)，依目的分為五類：
 
-To run the tests, check your test coverage, and generate an HTML coverage report:
+| 分類 | 文件 |
+|------|------|
+| 需求與章程 | [專案章程與需求](docs/charter/project-charter.md) |
+| 產品文件 | [使用說明](docs/product/user-guide.md) · [API 參考](docs/product/api-reference.md) |
+| 維運文件 | [部署](docs/operations/deployment.md) · [基礎設施](docs/operations/infrastructure.md) · [災難復原](docs/operations/disaster-recovery.md) · [事故處理](docs/operations/incident-response.md) |
+| 治理文件 | [治理 / 合規](docs/governance/governance.md) · [優化待辦](docs/governance/backlog.md) |
+| 完工文件 | [架構設計](docs/completion/architecture.md) · [專案結案](docs/completion/project-closeout.md) |
 
-    uv run coverage run -m pytest
-    uv run coverage html
-    uv run open htmlcov/index.html
+工程規格（單一真實來源）位於 [`specs/001-ai-auto-reply/`](specs/001-ai-auto-reply/)：
+`spec.md`、`plan.md`、`research.md`、`data-model.md`、`quickstart.md`、`contracts/openapi.yaml`。
 
-#### Running tests with pytest
+---
 
-    uv run pytest
+## 快速開始
 
-### Live reloading and Sass CSS compilation
+### 前置需求
 
-Moved to [Live reloading and SASS compilation](https://cookiecutter-django.readthedocs.io/en/latest/2-local-development/developing-locally.html#using-webpack-or-gulp).
+Docker 與 Docker Compose（可選 `just` 任務執行器）。
 
-### Celery
+### 啟動與初始化
 
-This app comes with Celery.
+```bash
+# 1. 啟動完整堆疊（django + postgres + redis + celeryworker + celerybeat + flower + mailpit）
+docker compose -f docker-compose.local.yml up
 
-To run a celery worker:
+# 2. 套用遷移（另開終端機）
+docker compose -f docker-compose.local.yml run --rm django python manage.py migrate
+
+# 3. 建立超級使用者（供 Admin 與場景管理）
+docker compose -f docker-compose.local.yml run --rm django python manage.py createsuperuser
+```
+
+使用 `just` 可簡化（預設 `COMPOSE_FILE=docker-compose.local.yml`）：
+
+```bash
+just up                    # 背景啟動
+just manage migrate        # 執行 manage.py 指令
+just manage createsuperuser
+just logs                  # 追蹤日誌
+just down                  # 停止
+```
+
+服務埠：
+
+| 服務 | URL |
+|------|-----|
+| API / 站台 | http://localhost:8000 |
+| Swagger UI | http://localhost:8000/api/docs/ |
+| OpenAPI schema | http://localhost:8000/api/schema/ |
+| Django Admin | http://localhost:8000/admin/ |
+| Flower（Celery 監控） | http://localhost:5555 |
+| Mailpit（開發郵件） | http://localhost:8025 |
+
+> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 已建立預設場景。
+
+### 試用核心流程
+
+```bash
+# 1. 取得 Token
+curl -X POST http://localhost:8000/api/auth-token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "<user>", "password": "<pass>"}'
+
+# 2. 送出查詢
+curl -X POST http://localhost:8000/api/conversations/ \
+  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+  -d '{"message": "如何重設我的密碼？"}'
+# → 201 { "id": "<uuid>", "status": "pending", ... }
+
+# 3. 輪詢取回回覆
+curl http://localhost:8000/api/conversations/<uuid>/ \
+  -H "Authorization: Token <token>"
+# → 200 { "status": "completed", "messages": [user, assistant] }
+```
+
+完整使用說明（多輪對話、過濾、場景管理、Admin 操作）見
+[產品使用說明](docs/product/user-guide.md)；端點契約見 [API 參考](docs/product/api-reference.md)。
+
+## API 端點總覽
+
+| 方法 | 路徑 | 用途 | 權限 |
+|------|------|------|------|
+| POST | `/api/conversations/` | 送出查詢 | 已認證 |
+| GET | `/api/conversations/` | 列出自己的對話（可過濾、分頁） | 已認證 |
+| GET | `/api/conversations/{id}/` | 輪詢狀態與訊息 | 擁有者 |
+| POST | `/api/conversations/{id}/messages/` | 追加一輪查詢 | 擁有者 |
+| GET | `/api/scenarios/` | 列出啟用中場景 | 已認證 |
+| POST | `/api/scenarios/` | 建立場景 | staff |
+| GET/PATCH | `/api/scenarios/{slug}/` | 檢視 / 更新場景 | 讀：已認證 / 寫：staff |
+
+---
+
+## 開發
+
+### 測試與覆蓋率
+
+```bash
+just pytest                                          # 全測試（容器內）
+# 或：
+uv run pytest
+uv run coverage run -m pytest && uv run coverage html && uv run open htmlcov/index.html
+```
+
+測試涵蓋模型、服務、非同步任務（成功 / 失敗 → 重試 → failed）、API（驗證 / 認證 / 擁有權）、
+Admin、併發、效能與 OpenAPI 煙霧測試。Phase 6 收尾覆蓋率達 100%（門檻 80%）。
+
+### 型別檢查
+
+```bash
+uv run mypy maiagent_reply_platform
+```
+
+### Celery worker / beat
 
 ```bash
 cd maiagent_reply_platform
-uv run celery -A config.celery_app worker -l info
+uv run celery -A config.celery_app worker -l info     # worker
+uv run celery -A config.celery_app beat               # 週期任務排程
 ```
 
-Please note: For Celery's import magic to work, it is important _where_ the celery commands are run. If you are in the same folder with _manage.py_, you should be right.
+> Celery 的 import 機制需在 `manage.py` 同層目錄執行。
 
-To run [periodic tasks](https://docs.celeryq.dev/en/stable/userguide/periodic-tasks.html), you'll need to start the celery beat scheduler service. You can start it as a standalone process:
+### 程式碼品質
+
+提交前請執行 pre-commit（ruff lint/format、django-upgrade 等），CI 會強制檢查；
+任何 pre-commit 自動修正造成的 diff 都會使 CI 失敗。
 
 ```bash
-cd maiagent_reply_platform
-uv run celery -A config.celery_app beat
+pre-commit run --all-files
 ```
 
-or you can embed the beat service inside a worker with the `-B` option (not recommended for production use):
+## 部署
 
-```bash
-cd maiagent_reply_platform
-uv run celery -A config.celery_app worker -B -l info
-```
+本地、正式與文件三套 Docker Compose 設定，完整流程（環境變數、遷移、滾動更新 / 回滾、
+CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基礎架構拓樸見
+[基礎設施文件](docs/operations/infrastructure.md)。
 
-### Email Server
+## 待辦與後續
 
-In development, it is often nice to be able to see emails that are being sent from your application. For that reason local SMTP server [Mailpit](https://github.com/axllent/mailpit) with a web interface is available as docker container.
+附加挑戰與優化項目（多模型路由、全文檢索、流量限制、推播、退避、可觀測性）已開立
+GitHub Issues #15–#20 並於 [優化待辦治理](docs/governance/backlog.md) 統一管理。
 
-Container mailpit will start automatically when you will run all docker containers.
-Please check [cookiecutter-django Docker documentation](https://cookiecutter-django.readthedocs.io/en/latest/2-local-development/developing-locally-docker.html) for more details how to start all containers.
+## License
 
-With Mailpit running, to view messages that are sent by your application, open your browser and go to `http://127.0.0.1:8025`
-
-## Deployment
-
-The following details how to deploy this application.
-
-### Docker
-
-See detailed [cookiecutter-django Docker documentation](https://cookiecutter-django.readthedocs.io/en/latest/3-deployment/deployment-with-docker.html).
+MIT — 見 [LICENSE](LICENSE)。

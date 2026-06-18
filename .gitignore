@@ -283,5 +283,8 @@ maiagent_reply_platform/media/
 # Skill scaffolding — noise in PR diffs; keep .specify/ and settings tracked
 .claude/skills/
 
+# PR review artifacts — local reports and feedback drafts
+.claude/PRPs
+
 ### Internship test prompt — not part of the deliverable repo
 MaiAgent_Test.md
