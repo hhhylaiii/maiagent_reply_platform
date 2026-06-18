@@ -87,6 +87,18 @@ just logs                  # 追蹤日誌
 just down                  # 停止
 ```
 
+### 停止服務
+
+```bash
+# 前景啟動（docker compose up）時，於該終端機按 Ctrl+C 即可停止
+
+# 停止並移除容器與網路（資料卷保留，資料不會遺失）
+docker compose -f docker-compose.local.yml down
+
+# 連同資料卷一併移除（清空資料庫等持久化資料，請謹慎使用）
+docker compose -f docker-compose.local.yml down -v
+```
+
 服務埠：
 
 | 服務 | URL | 說明 |
