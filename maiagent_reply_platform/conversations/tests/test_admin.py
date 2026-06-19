@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 from http import HTTPStatus
 
 import pytest
 from django.urls import reverse
 
+from maiagent_reply_platform.conversations.admin import ScenarioAdminForm
 from maiagent_reply_platform.conversations.models import Role
 from maiagent_reply_platform.conversations.models import Status
 from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
@@ -197,3 +199,39 @@ class TestConversationAdmin:
         content = response.content.decode()
         assert "the original question" in content
         assert "the generated answer" in content
+
+
+class TestScenarioAdminForm:
+    """The Scenario admin form must run the same routing boundary validation as
+    the API, so staff editing routing weights cannot save a malformed block that
+    would later degrade silently or break reply generation (issue #17, M1).
+    """
+
+    def _form(self, config: dict):
+        return ScenarioAdminForm(
+            data={
+                "name": "Routed",
+                "slug": "routed",
+                "description": "",
+                "config": json.dumps(config),
+                "is_active": "on",
+            },
+        )
+
+    def test_rejects_malformed_routing(self):
+        form = self._form(
+            {"routing": {"strategy": "weighted", "providers": [{"weight": 5}]}},
+        )
+        assert not form.is_valid()
+        assert "config" in form.errors
+
+    def test_accepts_valid_routing(self):
+        form = self._form(
+            {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [{"name": "gpt-4o", "weight": 90}],
+                },
+            },
+        )
+        assert form.is_valid(), form.errors
