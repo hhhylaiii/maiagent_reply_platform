@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import time
 
 from celery import shared_task
 
@@ -36,6 +37,17 @@ def retry_backoff_seconds(attempt: int) -> float:
     return random.uniform(0, retry_backoff_ceiling(attempt))  # noqa: S311
 
 
+def backoff_sleep(task, attempt: int) -> None:
+    """Pause before the next retry, skipping the real sleep under eager execution.
+
+    Eager mode is used in tests, where a real backoff sleep would slow the suite
+    without exercising anything; production workers honor the jittered delay.
+    """
+    if task.request.is_eager:
+        return
+    time.sleep(retry_backoff_seconds(attempt))
+
+
 @shared_task(bind=True, max_retries=3)
 def generate_ai_reply(
     self,
@@ -45,13 +57,16 @@ def generate_ai_reply(
     """Generate the AI reply for a conversation's latest user message.
 
     Transitions ``pending → processing → completed`` on success and appends one
-    assistant message. The provider is retried up to ``max_retries`` times; once
-    attempts are exhausted the task records a sanitized ``error_detail`` and sets
-    ``failed`` (FR-008, SC-003).
+    assistant message. Transient provider failures are retried up to
+    ``max_retries`` times with exponential backoff and jitter (issue #18); a
+    non-retryable failure (e.g. a 4xx parameter error) fails fast. Once retries
+    are exhausted — or on a non-retryable error — the task records a sanitized
+    ``error_detail`` and sets ``failed`` (FR-008, SC-003).
 
     Retries are handled in-task (rather than via Celery's ``autoretry_for``) so the
     terminal state is recorded deterministically — Celery's retry counter is
-    unreliable under eager execution used in tests.
+    unreliable under eager execution used in tests. The backoff sleep is skipped
+    under eager execution so the test suite stays fast (see ``backoff_sleep``).
 
     Concurrency safety: an already-completed conversation is skipped, the reply is
     appended as a new row (never overwritten), and status is written once, so
@@ -67,11 +82,16 @@ def generate_ai_reply(
         conversation.save(update_fields=["status", "updated_at"])
 
     last_error: AIServiceError | None = None
-    for _attempt in range(self.max_retries + 1):
+    for attempt in range(self.max_retries + 1):
         try:
             generate_reply(conversation)
         except AIServiceError as exc:
             last_error = exc
+            if not exc.retryable:
+                # Permanent failure: do not retry, fail fast.
+                break
+            if attempt < self.max_retries:
+                backoff_sleep(self, attempt)
             continue
         conversation.status = Status.COMPLETED
         conversation.save(update_fields=["status", "updated_at"])

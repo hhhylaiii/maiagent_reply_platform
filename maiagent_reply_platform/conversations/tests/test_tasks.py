@@ -7,6 +7,7 @@ import pytest
 from maiagent_reply_platform.conversations import tasks as tasks_mod
 from maiagent_reply_platform.conversations.models import Role
 from maiagent_reply_platform.conversations.models import Status
+from maiagent_reply_platform.conversations.services.ai_client import AIServiceError
 from maiagent_reply_platform.conversations.tasks import generate_ai_reply
 from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
 from maiagent_reply_platform.conversations.tests.factories import MessageFactory
@@ -62,6 +63,47 @@ class TestGenerateAIReply:
         # error_detail is recorded internally (never serialized to clients).
         assert conversation.error_detail
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 0
+
+    def test_non_retryable_failure_marks_failed_without_retrying(self):
+        # Permanent (4xx-style) errors must fail fast: one attempt, no retries.
+        conversation, user_message = _seed()
+        attempts = []
+
+        def boom(conv):
+            attempts.append(1)
+            msg = "bad request"
+            raise AIServiceError(msg, retryable=False)
+
+        with mock.patch.object(tasks_mod, "generate_reply", side_effect=boom):
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        assert len(attempts) == 1
+        assert conversation.status == Status.FAILED
+        assert conversation.error_detail
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 0
+
+    def test_retryable_failure_then_success_completes(self):
+        # A transient failure is retried; a later success still completes.
+        expected_attempts = 2  # one failure + one success
+        conversation, user_message = _seed()
+        real_generate_reply = tasks_mod.generate_reply
+        attempts = []
+
+        def flaky(conv):
+            attempts.append(1)
+            if len(attempts) == 1:
+                msg = "transient"
+                raise AIServiceError(msg, retryable=True)
+            return real_generate_reply(conv)
+
+        with mock.patch.object(tasks_mod, "generate_reply", side_effect=flaky):
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        assert len(attempts) == expected_attempts
+        assert conversation.status == Status.COMPLETED
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
 
     def test_reply_records_routed_model_in_metadata(self):
         # Acceptance (issue #17): every reply is traceable to the model used.

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from itertools import pairwise
+from types import SimpleNamespace
+from unittest import mock
 
 from maiagent_reply_platform.conversations import tasks
 
@@ -50,3 +52,21 @@ class TestRetryBackoffSeconds:
         # Full jitter must actually vary; a constant would defeat its purpose.
         samples = {tasks.retry_backoff_seconds(3) for _ in range(50)}
         assert len(samples) > 1
+
+
+class TestBackoffSleep:
+    """The seam that gates the real sleep so tests (eager) stay fast."""
+
+    def test_sleeps_within_ceiling_when_not_eager(self):
+        task = SimpleNamespace(request=SimpleNamespace(is_eager=False))
+        with mock.patch.object(tasks.time, "sleep") as sleeper:
+            tasks.backoff_sleep(task, attempt=2)
+        sleeper.assert_called_once()
+        (delay,), _ = sleeper.call_args
+        assert 0.0 <= delay <= tasks.retry_backoff_ceiling(2)
+
+    def test_skips_real_sleep_under_eager(self):
+        task = SimpleNamespace(request=SimpleNamespace(is_eager=True))
+        with mock.patch.object(tasks.time, "sleep") as sleeper:
+            tasks.backoff_sleep(task, attempt=2)
+        sleeper.assert_not_called()
