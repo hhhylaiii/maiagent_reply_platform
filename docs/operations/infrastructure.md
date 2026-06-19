@@ -81,6 +81,9 @@
   限流類別實作於 `conversations/api/throttling.py`，依使用者 tier 於每次請求動態解析速率。
 - `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` 取自 `REDIS_URL`；`CELERY_TASK_TIME_LIMIT=300s`、
   `CELERY_TASK_SOFT_TIME_LIMIT=60s`。
+- `REPLY_FAILURE_RATE_*`（issue #20）：`check_failure_rate` beat 任務的告警調校，
+  `THRESHOLD`（預設 0.2）、`WINDOW_MINUTES`（預設 15）、`MIN_SAMPLE`（預設 20），
+  皆可由同名 `REPLY_FAILURE_RATE_*` 環境變數覆寫。
 - `SPECTACULAR_SETTINGS`：API 標題 / 版本，schema 服務限 `IsAdminUser`。
 
 ## 5. 路由註冊
@@ -124,6 +127,35 @@ auth-token、OpenAPI schema 與 Swagger UI。新功能 app 對齊既有 `users` 
 ## 8. 可觀測性現況與缺口
 
 - **現況**：Flower 提供 Celery 任務 / worker 可見性；Django 日誌（`CELERY_WORKER_HIJACK_ROOT_LOGGER=False`）。
-- **缺口**：結構化日誌、任務指標、追蹤（tracing）尚未導入 —
-  追蹤於 [GitHub #—（OPT-004 Observability）](../governance/backlog.md) 與
+- **回覆指標（issue #20，已交付）**：以可抽換的 metrics seam
+  （`conversations/services/metrics.py`，預設 `LoggingMetricsBackend`）發送下列營運訊號，
+  以結構化日誌（logger `maiagent.metrics`）輸出，供既有日誌管線抓取；待 @sre 確認後可換成
+  Prometheus / StatsD 後端而不需改動發送點。
+
+  | 指標名稱 | 型別 | 來源 | 對應目標 |
+  |----------|------|------|----------|
+  | `reply.latency_seconds` | timing | `generate_ai_reply` 完成（`created_at → 完成`） | SC-002 / SC-003 |
+  | `reply.completed` | counter | reply 完成 | 健康度 |
+  | `reply.failed` | counter | reply 失敗（重試耗盡或不可重試） | 外部 AI 健康度 |
+  | `reply.queue_depth` | gauge | `emit_queue_depth` beat（Redis `LLEN`） | queue 積壓 |
+  | `reply.failure_rate` | gauge | `check_failure_rate` beat（滾動視窗） | 失敗率告警 |
+
+- **告警**：`check_failure_rate` 於失敗率超過 `REPLY_FAILURE_RATE_THRESHOLD` 時輸出 WARNING
+  日誌（即告警訊號，由日誌 / 指標管線路由），低於 `REPLY_FAILURE_RATE_MIN_SAMPLE` 的視窗不告警。
+- **Beat 排程註冊**：本專案使用 `django_celery_beat` 的 `DatabaseScheduler`（排程存 DB），
+  故週期任務需由 ops 在 Django Admin → Periodic Tasks 登錄，建議：
+  `conversations.tasks.emit_queue_depth` 每 1 分鐘、`conversations.tasks.check_failure_rate` 每 5 分鐘。
+- **Dashboard**：延遲 / 失敗率 / queue 積壓的儀表板由 @sre 於選定後端建立（指標名稱如上表）。
+- **缺口**：分散式追蹤（tracing）尚未導入 — 追蹤於
+  [GitHub #—（OPT-004 Observability）](../governance/backlog.md) 與
   [事故處理文件](incident-response.md) 的「待補監控」章節。
+
+## 9. Admin `date_hierarchy` 規模退場條件（issue #20）
+
+`ConversationAdmin.date_hierarchy = "created_at"` 每次開啟 changelist 會執行日期聚合查詢。
+於 SC-006 目標（約 10,000 筆對話）下成本可忽略；但隨資料量成長，聚合成本會浮現。
+
+- **退場門檻**：當 `Conversation` 列數接近 **百萬級（~1,000,000）** 時，移除
+  `date_hierarchy` 或改用預先彙總的報表，避免後台 changelist 變慢。
+- **監控**：對 `Conversation` 列數設定成長告警，於接近門檻前提前處置（與本章指標管線一併設定）。
+- 程式碼註解（`conversations/admin.py`）指回本節作為單一事實來源。
