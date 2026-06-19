@@ -1,11 +1,39 @@
 from __future__ import annotations
 
+import random
+
 from celery import shared_task
 
 from .models import Conversation
 from .models import Status
 from .services.ai_client import AIServiceError
 from .services.reply import generate_reply
+
+# Exponential-backoff bounds for provider retries (issue #18). The first retry
+# waits up to ``RETRY_BASE_DELAY`` seconds and the ceiling doubles each attempt,
+# capped at ``RETRY_MAX_DELAY`` so a long retry chain cannot stall a worker.
+RETRY_BASE_DELAY = 1.0
+RETRY_MAX_DELAY = 30.0
+
+
+def retry_backoff_ceiling(attempt: int) -> float:
+    """Deterministic exponential ceiling for a 0-based retry ``attempt``.
+
+    The upper bound the jittered delay draws from; exposed separately so the
+    "interval grows with attempts and is capped" property is unit-testable
+    without depending on random jitter.
+    """
+    return min(RETRY_BASE_DELAY * (2**attempt), RETRY_MAX_DELAY)
+
+
+def retry_backoff_seconds(attempt: int) -> float:
+    """Full-jitter exponential backoff: a random delay in ``[0, ceiling]``.
+
+    Full jitter spreads retries out to avoid a thundering herd hammering a
+    recovering provider (issue #18). The randomness only spreads load and is not
+    security-relevant.
+    """
+    return random.uniform(0, retry_backoff_ceiling(attempt))  # noqa: S311
 
 
 @shared_task(bind=True, max_retries=3)

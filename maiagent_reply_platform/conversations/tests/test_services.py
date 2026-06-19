@@ -36,6 +36,22 @@ class TestSimulatedReplyProvider:
         with pytest.raises(ai_client.AIServiceError):
             ai_client.SimulatedReplyProvider().generate("x", {"force_failure": True})
 
+    def test_force_failure_is_retryable_by_default(self):
+        # Transient-looking failures are retried; the existing exhaust-retries
+        # path depends on this default staying retryable.
+        with pytest.raises(ai_client.AIServiceError) as exc_info:
+            ai_client.SimulatedReplyProvider().generate("x", {"force_failure": True})
+        assert exc_info.value.retryable is True
+
+    def test_force_failure_non_retryable_raises_non_retryable_error(self):
+        # Models a permanent (4xx-style) failure that must fail fast, not retry.
+        with pytest.raises(ai_client.AIServiceError) as exc_info:
+            ai_client.SimulatedReplyProvider().generate(
+                "x",
+                {"force_failure_non_retryable": True},
+            )
+        assert exc_info.value.retryable is False
+
     def test_simulate_latency_exercises_delay_branch(self):
         # A 1ms cap keeps the test fast while covering the latency path.
         reply = ai_client.SimulatedReplyProvider().generate(
@@ -43,6 +59,18 @@ class TestSimulatedReplyProvider:
             {"simulate_latency": True, "max_latency_ms": 1},
         )
         assert "ping" in reply
+
+
+class TestAIServiceError:
+    """Retryable classification drives the task's retry-vs-fail-fast decision."""
+
+    def test_defaults_to_retryable(self):
+        assert ai_client.AIServiceError("boom").retryable is True
+
+    def test_can_be_marked_non_retryable(self):
+        assert (
+            ai_client.AIServiceError("bad request", retryable=False).retryable is False
+        )
 
 
 class TestRegistry:
