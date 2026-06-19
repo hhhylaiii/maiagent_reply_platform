@@ -106,6 +106,17 @@ class TestGenerateAIReply:
         assert conversation.status == Status.COMPLETED
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
 
+    def test_retries_apply_increasing_backoff(self):
+        # Exhausting retryable failures must back off before each retry with the
+        # attempt index increasing, and never after the final attempt.
+        conversation, user_message = _seed(config={"force_failure": True})
+
+        with mock.patch.object(tasks_mod, "backoff_sleep") as sleeper:
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        backed_off_attempts = [call.args[1] for call in sleeper.call_args_list]
+        assert backed_off_attempts == [0, 1, 2]
+
     def test_reply_records_routed_model_in_metadata(self):
         # Acceptance (issue #17): every reply is traceable to the model used.
         # A default-strategy routing block pins the provider deterministically.

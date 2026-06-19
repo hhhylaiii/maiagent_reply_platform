@@ -5,9 +5,12 @@ import random
 import time
 from datetime import timedelta
 
+from celery import Task
 from celery import current_app
 from celery import shared_task
 from django.conf import settings
+from django.db.models import Count
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Conversation
@@ -23,22 +26,21 @@ from .services.reply import generate_reply
 
 logger = logging.getLogger(__name__)
 
-# Celery's default queue name; the queue whose backlog the observability beat
-# task reports (issue #20).
+# Fallback Celery queue name when ``CELERY_TASK_DEFAULT_QUEUE`` is unset; the
+# queue whose backlog the observability beat task reports (issue #20).
 DEFAULT_QUEUE_NAME = "celery"
-
-# Failure-rate alert defaults (issue #20), overridable via settings so ops can
-# tune sensitivity without a redeploy. The minimum sample size avoids alerting on
-# a noisy handful of conversations.
-FAILURE_RATE_THRESHOLD_DEFAULT = 0.2
-FAILURE_RATE_WINDOW_MINUTES_DEFAULT = 15
-FAILURE_RATE_MIN_SAMPLE_DEFAULT = 20
 
 # Exponential-backoff bounds for provider retries (issue #18). The first retry
 # waits up to ``RETRY_BASE_DELAY`` seconds and the ceiling doubles each attempt,
 # capped at ``RETRY_MAX_DELAY`` so a long retry chain cannot stall a worker.
+# Worst-case total backoff across max_retries=3 (~1+2+4 = 7s) stays well under
+# CELERY_TASK_SOFT_TIME_LIMIT (60s); revisit this bound if max_retries or the
+# delays grow, since the in-task sleep holds the worker slot.
 RETRY_BASE_DELAY = 1.0
 RETRY_MAX_DELAY = 30.0
+
+# Failure-rate alert tuning lives in settings (REPLY_FAILURE_RATE_*); see
+# config/settings/base.py for the single source of the defaults.
 
 
 def retry_backoff_ceiling(attempt: int) -> float:
@@ -61,7 +63,7 @@ def retry_backoff_seconds(attempt: int) -> float:
     return random.uniform(0, retry_backoff_ceiling(attempt))  # noqa: S311
 
 
-def backoff_sleep(task, attempt: int) -> None:
+def backoff_sleep(task: Task, attempt: int) -> None:
     """Pause before the next retry, skipping the real sleep under eager execution.
 
     Eager mode is used in tests, where a real backoff sleep would slow the suite
@@ -137,23 +139,27 @@ def read_queue_depth() -> int:
     """Return the number of queued Celery messages on the default queue.
 
     Reads the broker directly (Redis ``LLEN``); kept as a small seam so the
-    backlog source can be mocked in tests and swapped if the broker changes.
+    backlog source can be mocked in tests and swapped if the broker changes. The
+    queue name follows ``CELERY_TASK_DEFAULT_QUEUE`` so a custom default queue is
+    inspected correctly.
     """
+    queue_name = getattr(settings, "CELERY_TASK_DEFAULT_QUEUE", DEFAULT_QUEUE_NAME)
     with current_app.connection_for_read() as conn:
-        return conn.default_channel.client.llen(DEFAULT_QUEUE_NAME)
+        return conn.default_channel.client.llen(queue_name)
 
 
 @shared_task
 def emit_queue_depth() -> None:
     """Emit the Celery queue backlog as a gauge (issue #20).
 
-    Intended to run on a beat schedule. Broker inspection is broker-specific and
-    can fail transiently, so any error is logged and swallowed rather than
-    breaking the periodic tick.
+    Intended to run on a beat schedule.
     """
     try:
         depth = read_queue_depth()
-    except Exception:  # noqa: BLE001 - broker errors must not break the beat tick
+    except Exception:  # noqa: BLE001
+        # Top-level resilience boundary for a periodic tick: broker inspection is
+        # broker-specific and may fail transiently, so log (with traceback) and
+        # skip this tick rather than break the beat schedule. Intentionally broad.
         logger.warning("Unable to read Celery queue depth", exc_info=True)
         return
     get_metrics().gauge(METRIC_REPLY_QUEUE_DEPTH, depth)
@@ -169,39 +175,28 @@ def check_failure_rate() -> None:
     gauge for dashboards, and logs a WARNING — the alert signal routed by the
     log/metrics pipeline — only when the rate is above the threshold.
     """
-    threshold = getattr(
-        settings,
-        "REPLY_FAILURE_RATE_THRESHOLD",
-        FAILURE_RATE_THRESHOLD_DEFAULT,
-    )
-    window_minutes = getattr(
-        settings,
-        "REPLY_FAILURE_RATE_WINDOW_MINUTES",
-        FAILURE_RATE_WINDOW_MINUTES_DEFAULT,
-    )
-    min_sample = getattr(
-        settings,
-        "REPLY_FAILURE_RATE_MIN_SAMPLE",
-        FAILURE_RATE_MIN_SAMPLE_DEFAULT,
-    )
-
+    window_minutes = settings.REPLY_FAILURE_RATE_WINDOW_MINUTES
     since = timezone.now() - timedelta(minutes=window_minutes)
-    terminal = Conversation.objects.filter(
+    # Single round-trip: total and failed counts via conditional aggregation.
+    counts = Conversation.objects.filter(
         updated_at__gte=since,
         status__in=[Status.COMPLETED, Status.FAILED],
+    ).aggregate(
+        total=Count("id"),
+        failed=Count("id", filter=Q(status=Status.FAILED)),
     )
-    total = terminal.count()
-    if total < min_sample:
+    total = counts["total"]
+    if total < settings.REPLY_FAILURE_RATE_MIN_SAMPLE:
         return
 
-    failed = terminal.filter(status=Status.FAILED).count()
+    failed = counts["failed"]
     rate = failed / total
     get_metrics().gauge(METRIC_REPLY_FAILURE_RATE, rate)
-    if rate > threshold:
+    if rate > settings.REPLY_FAILURE_RATE_THRESHOLD:
         logger.warning(
             "Reply failure rate %.2f exceeds threshold %.2f (%d/%d in last %dm)",
             rate,
-            threshold,
+            settings.REPLY_FAILURE_RATE_THRESHOLD,
             failed,
             total,
             window_minutes,

@@ -4,6 +4,7 @@ import logging
 from unittest import mock
 
 import pytest
+from django_celery_beat.models import PeriodicTask
 
 from maiagent_reply_platform.conversations import tasks as tasks_mod
 from maiagent_reply_platform.conversations.models import Status
@@ -31,6 +32,21 @@ class TestReadQueueDepth:
         conn.default_channel.client.llen.assert_called_once_with(
             tasks_mod.DEFAULT_QUEUE_NAME,
         )
+
+    def test_uses_configured_default_queue(self, settings):
+        settings.CELERY_TASK_DEFAULT_QUEUE = "high_priority"
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.default_channel.client.llen.return_value = 0
+
+        with mock.patch.object(
+            tasks_mod.current_app,
+            "connection_for_read",
+            return_value=conn,
+        ):
+            tasks_mod.read_queue_depth()
+
+        conn.default_channel.client.llen.assert_called_once_with("high_priority")
 
 
 class TestEmitQueueDepth:
@@ -62,6 +78,23 @@ class TestEmitQueueDepth:
             tasks_mod.emit_queue_depth()  # must not raise
 
         backend.gauge.assert_not_called()
+
+
+@pytest.mark.django_db
+class TestBeatScheduleRegistration:
+    """Issue #20: the observability beat tasks are registered out of the box
+    (via the data migration) so the alert fires without manual admin setup.
+    """
+
+    def test_observability_beat_tasks_are_registered(self):
+        registered = set(PeriodicTask.objects.values_list("task", flat=True))
+        assert (
+            "maiagent_reply_platform.conversations.tasks.emit_queue_depth" in registered
+        )
+        assert (
+            "maiagent_reply_platform.conversations.tasks.check_failure_rate"
+            in registered
+        )
 
 
 @pytest.mark.django_db

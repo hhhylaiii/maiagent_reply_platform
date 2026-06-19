@@ -142,9 +142,10 @@ auth-token、OpenAPI schema 與 Swagger UI。新功能 app 對齊既有 `users` 
 
 - **告警**：`check_failure_rate` 於失敗率超過 `REPLY_FAILURE_RATE_THRESHOLD` 時輸出 WARNING
   日誌（即告警訊號，由日誌 / 指標管線路由），低於 `REPLY_FAILURE_RATE_MIN_SAMPLE` 的視窗不告警。
-- **Beat 排程註冊**：本專案使用 `django_celery_beat` 的 `DatabaseScheduler`（排程存 DB），
-  故週期任務需由 ops 在 Django Admin → Periodic Tasks 登錄，建議：
-  `conversations.tasks.emit_queue_depth` 每 1 分鐘、`conversations.tasks.check_failure_rate` 每 5 分鐘。
+- **Beat 排程註冊**：本專案使用 `django_celery_beat` 的 `DatabaseScheduler`（排程存 DB）；
+  兩個週期任務由資料遷移 `conversations/migrations/0006_observability_beat_schedule` **自動註冊**
+  （`emit_queue_depth` 每 1 分鐘、`check_failure_rate` 每 5 分鐘），開箱即用。ops 可於
+  Django Admin → Periodic Tasks 調整間隔或停用；告警實際生效仍需 Celery beat 程序運行。
 - **Dashboard**：延遲 / 失敗率 / queue 積壓的儀表板由 @sre 於選定後端建立（指標名稱如上表）。
 - **缺口**：分散式追蹤（tracing）尚未導入 — 追蹤於
   [GitHub #—（OPT-004 Observability）](../governance/backlog.md) 與
