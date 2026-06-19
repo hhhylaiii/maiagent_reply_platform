@@ -7,6 +7,7 @@ from rest_framework import serializers
 from maiagent_reply_platform.conversations.models import Conversation
 from maiagent_reply_platform.conversations.models import Message
 from maiagent_reply_platform.conversations.models import Scenario
+from maiagent_reply_platform.conversations.services.ai_client import ROUTING_STRATEGIES
 
 MESSAGE_MAX_LENGTH = 4000
 
@@ -25,6 +26,11 @@ CONFIG_FIELD_TYPES: dict[str, type] = {
     "simulate_latency": bool,
     "force_failure": bool,
 }
+# Bounds for the optional ``routing`` block (issue #17). Weight is a relative,
+# non-negative share; the upper bound keeps a single misconfigured entry from
+# overflowing the weighted draw and caps the provider list to a sane size.
+ROUTING_MAX_PROVIDERS = 20
+ROUTING_MAX_WEIGHT = 1_000_000
 
 
 class MessageSerializer(serializers.ModelSerializer[Message]):
@@ -32,7 +38,7 @@ class MessageSerializer(serializers.ModelSerializer[Message]):
 
     class Meta:
         model = Message
-        fields = ["id", "role", "content", "created_at"]
+        fields = ["id", "role", "content", "metadata", "created_at"]
         read_only_fields = fields
 
 
@@ -146,4 +152,65 @@ class ScenarioWriteSerializer(serializers.ModelSerializer[Scenario]):
                 msg = f"'max_latency_ms' must be between 0 and {CONFIG_MAX_LATENCY_MS}."
                 raise serializers.ValidationError(msg)
 
+        if "routing" in value:
+            self._validate_routing(value["routing"])
+
         return value
+
+    @staticmethod
+    def _validate_routing(routing: object) -> None:
+        """Validate the optional multi-model ``routing`` block (issue #17).
+
+        Rejects a malformed routing structure here so it cannot reach
+        ``get_provider`` at reply time. ``strategy`` must be a recognized value and
+        ``providers`` a non-empty list of ``{name, weight}`` objects with a
+        non-negative integer weight. Weights need not sum to anything specific —
+        they are relative shares — but every provider must be nameable.
+        """
+        if not isinstance(routing, dict):
+            msg = "'routing' must be a JSON object."
+            raise serializers.ValidationError(msg)
+
+        strategy = routing.get("strategy", "default")
+        if strategy not in ROUTING_STRATEGIES:
+            allowed = ", ".join(sorted(ROUTING_STRATEGIES))
+            msg = f"'routing.strategy' must be one of: {allowed}."
+            raise serializers.ValidationError(msg)
+
+        providers = routing.get("providers")
+        if not isinstance(providers, list) or not providers:
+            msg = "'routing.providers' must be a non-empty list."
+            raise serializers.ValidationError(msg)
+        if len(providers) > ROUTING_MAX_PROVIDERS:
+            msg = (
+                f"'routing.providers' must not exceed {ROUTING_MAX_PROVIDERS} entries."
+            )
+            raise serializers.ValidationError(msg)
+
+        for provider in providers:
+            ScenarioWriteSerializer._validate_routing_provider(provider)
+
+    @staticmethod
+    def _validate_routing_provider(provider: object) -> None:
+        """Validate a single ``{name, weight}`` entry within ``routing.providers``."""
+        if not isinstance(provider, dict):
+            msg = "Each routing provider must be a JSON object."
+            raise serializers.ValidationError(msg)
+
+        name = provider.get("name")
+        if not isinstance(name, str) or not name.strip():
+            msg = "Each routing provider must have a non-empty 'name' string."
+            raise serializers.ValidationError(msg)
+
+        if "weight" in provider:
+            weight = provider["weight"]
+            # bool is a subclass of int, so reject it explicitly.
+            if isinstance(weight, bool) or not isinstance(weight, int):
+                msg = "Routing provider 'weight' must be an integer."
+                raise serializers.ValidationError(msg)
+            if not 0 <= weight <= ROUTING_MAX_WEIGHT:
+                msg = (
+                    f"Routing provider 'weight' must be between 0 "
+                    f"and {ROUTING_MAX_WEIGHT}."
+                )
+                raise serializers.ValidationError(msg)

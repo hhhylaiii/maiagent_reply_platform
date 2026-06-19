@@ -224,14 +224,172 @@ class TestScenarioConfigValidation:
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_unknown_keys_are_allowed(self, staff_client):
-        # Forward-compatible extension point for P4 multi-model routing.
+        # Forward-compatible extension point for additional config keys.
         payload = {
             "name": "Future",
             "slug": "future",
-            "config": {"routing_strategy": "weighted", "weight": 0.7},
+            "config": {"experimental_flag": True, "weight": 0.7},
         }
         response = staff_client.post(LIST_URL, payload, format="json")
         assert response.status_code == status.HTTP_201_CREATED
+
+
+class TestScenarioRoutingValidation:
+    """Boundary validation for the multi-model ``routing`` block (issue #17)."""
+
+    def test_valid_weighted_routing_is_accepted(self, staff_client):
+        payload = {
+            "name": "Routed",
+            "slug": "routed",
+            "config": {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [
+                        {"name": "gpt-4o", "weight": 90},
+                        {"name": "gpt-4o-mini", "weight": 10},
+                    ],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_201_CREATED
+
+    def test_non_object_routing_is_rejected(self, staff_client):
+        payload = {
+            "name": "Bad Routing",
+            "slug": "bad-routing",
+            "config": {"routing": "weighted"},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert "config" in response.json()
+
+    def test_unknown_strategy_is_rejected(self, staff_client):
+        payload = {
+            "name": "Bad Strategy",
+            "slug": "bad-strategy",
+            "config": {
+                "routing": {
+                    "strategy": "round-robin",
+                    "providers": [{"name": "gpt-4o"}],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_empty_providers_is_rejected(self, staff_client):
+        payload = {
+            "name": "No Providers",
+            "slug": "no-providers",
+            "config": {"routing": {"strategy": "weighted", "providers": []}},
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_provider_without_name_is_rejected(self, staff_client):
+        payload = {
+            "name": "Nameless",
+            "slug": "nameless",
+            "config": {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [{"weight": 50}],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_too_many_providers_is_rejected(self, staff_client):
+        payload = {
+            "name": "Too Many",
+            "slug": "too-many",
+            "config": {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [{"name": f"m{i}"} for i in range(21)],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_non_object_provider_entry_is_rejected(self, staff_client):
+        payload = {
+            "name": "Scalar Provider",
+            "slug": "scalar-provider",
+            "config": {
+                "routing": {"strategy": "weighted", "providers": ["gpt-4o"]},
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_negative_weight_is_rejected(self, staff_client):
+        payload = {
+            "name": "Negative",
+            "slug": "negative",
+            "config": {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [{"name": "gpt-4o", "weight": -1}],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_boolean_weight_is_rejected(self, staff_client):
+        # bool is a subclass of int, so it must be rejected explicitly.
+        payload = {
+            "name": "Bool Weight",
+            "slug": "bool-weight",
+            "config": {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [{"name": "gpt-4o", "weight": True}],
+                },
+            },
+        }
+        response = staff_client.post(LIST_URL, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_weight_can_be_patched_live(self, staff_client):
+        # Acceptance: weights adjust via the API without a redeploy/restart.
+        scenario = ScenarioFactory.create(
+            slug="tunable-routing",
+            config={
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [
+                        {"name": "gpt-4o", "weight": 90},
+                        {"name": "gpt-4o-mini", "weight": 10},
+                    ],
+                },
+            },
+        )
+        new_config = {
+            "routing": {
+                "strategy": "weighted",
+                "providers": [
+                    {"name": "gpt-4o", "weight": 50},
+                    {"name": "gpt-4o-mini", "weight": 50},
+                ],
+            },
+        }
+        response = staff_client.patch(
+            _detail_url("tunable-routing"),
+            {"config": new_config},
+            format="json",
+        )
+        assert response.status_code == status.HTTP_200_OK
+        scenario.refresh_from_db()
+        providers = scenario.config["routing"]["providers"]
+        assert {p["name"]: p["weight"] for p in providers} == {
+            "gpt-4o": 50,
+            "gpt-4o-mini": 50,
+        }
 
 
 class TestScenarioDrivesGeneration:
