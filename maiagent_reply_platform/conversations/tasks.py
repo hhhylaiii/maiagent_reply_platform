@@ -133,7 +133,7 @@ def generate_ai_reply(
     get_metrics().increment(METRIC_REPLY_FAILED)
 
 
-def _read_queue_depth() -> int:
+def read_queue_depth() -> int:
     """Return the number of queued Celery messages on the default queue.
 
     Reads the broker directly (Redis ``LLEN``); kept as a small seam so the
@@ -152,7 +152,7 @@ def emit_queue_depth() -> None:
     breaking the periodic tick.
     """
     try:
-        depth = _read_queue_depth()
+        depth = read_queue_depth()
     except Exception:  # noqa: BLE001 - broker errors must not break the beat tick
         logger.warning("Unable to read Celery queue depth", exc_info=True)
         return

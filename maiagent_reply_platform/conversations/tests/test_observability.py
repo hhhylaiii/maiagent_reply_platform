@@ -11,6 +11,28 @@ from maiagent_reply_platform.conversations.services import metrics
 from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
 
 
+class TestReadQueueDepth:
+    """The broker-read seam reports the default queue's length via Redis LLEN."""
+
+    def test_reads_default_queue_llen(self):
+        expected_depth = 9
+        conn = mock.MagicMock()
+        conn.__enter__.return_value = conn
+        conn.default_channel.client.llen.return_value = expected_depth
+
+        with mock.patch.object(
+            tasks_mod.current_app,
+            "connection_for_read",
+            return_value=conn,
+        ):
+            depth = tasks_mod.read_queue_depth()
+
+        assert depth == expected_depth
+        conn.default_channel.client.llen.assert_called_once_with(
+            tasks_mod.DEFAULT_QUEUE_NAME,
+        )
+
+
 class TestEmitQueueDepth:
     """Issue #20: the Celery backlog is emitted as a gauge on a beat schedule,
     and broker hiccups must not break the tick.
@@ -20,7 +42,7 @@ class TestEmitQueueDepth:
         depth = 5
         backend = mock.Mock()
         with (
-            mock.patch.object(tasks_mod, "_read_queue_depth", return_value=depth),
+            mock.patch.object(tasks_mod, "read_queue_depth", return_value=depth),
             mock.patch.object(tasks_mod, "get_metrics", return_value=backend),
         ):
             tasks_mod.emit_queue_depth()
@@ -32,7 +54,7 @@ class TestEmitQueueDepth:
         with (
             mock.patch.object(
                 tasks_mod,
-                "_read_queue_depth",
+                "read_queue_depth",
                 side_effect=RuntimeError("broker down"),
             ),
             mock.patch.object(tasks_mod, "get_metrics", return_value=backend),
