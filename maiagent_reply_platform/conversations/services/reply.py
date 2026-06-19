@@ -27,10 +27,13 @@ def generate_reply(conversation: Conversation) -> Message:
     system_prompt = config.get("system_prompt", "")
     prompt = f"{system_prompt}\n\n{latest_user_message.content}".strip()
 
-    reply_text = get_provider(scenario).generate(prompt, config)
-
+    provider = get_provider(scenario)
+    reply_text = provider.generate(prompt, config)
+    # Read ``name`` after generate() so fallback routing records the provider that
+    # actually produced the reply, not just the first one tried.
     return Message.objects.create(
         conversation=conversation,
         role=Role.ASSISTANT,
         content=reply_text,
+        metadata={"model_name": provider.name},
     )

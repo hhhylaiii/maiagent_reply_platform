@@ -63,6 +63,31 @@ class TestGenerateAIReply:
         assert conversation.error_detail
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 0
 
+    def test_reply_records_routed_model_in_metadata(self):
+        # Acceptance (issue #17): every reply is traceable to the model used.
+        # A default-strategy routing block pins the provider deterministically.
+        conversation, user_message = _seed(
+            config={
+                "routing": {
+                    "strategy": "default",
+                    "providers": [{"name": "gpt-4o", "weight": 100}],
+                },
+            },
+        )
+
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        reply = conversation.messages.get(role=Role.ASSISTANT)
+        assert reply.metadata == {"model_name": "gpt-4o"}
+
+    def test_reply_without_routing_records_default_model(self):
+        conversation, user_message = _seed(config={})
+
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        reply = conversation.messages.get(role=Role.ASSISTANT)
+        assert reply.metadata == {"model_name": "simulated-v1"}
+
     def test_skips_already_completed_conversation(self):
         conversation, user_message = _seed()
         conversation.status = Status.COMPLETED
