@@ -1,29 +1,31 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 1.2.0 → 1.3.0
-Bump rationale: Refined "Branching & Merge Discipline" to support one short-lived branch
-  (and one PR) per user story within a feature, using the existing sequential branch
-  numbering. Each user-story branch takes the next zero-padded number with a story-scoped
-  suffix, keeping PRs small and independently reviewable. MINOR bump (materially expanded
-  workflow guidance; no principle removed or redefined).
+Version change: 1.3.0 → 1.4.0
+Bump rationale: Added Principle VIII. Documentation Synchronization, requiring every change
+  to include an explicit doc-impact assessment and to update any documentation the change
+  renders inaccurate within the same change. MINOR bump (new principle added; no principle
+  removed or redefined).
 
 Principle history:
   - 1.0.0: I..VI ratified.
   - 1.1.0: + VII. Documented Design & Optimization Backlog.
   - 1.2.0: + Development Workflow → Branching & Merge Discipline subsection.
   - 1.3.0: Branching & Merge Discipline → per-user-story branches with sequential numbering.
+  - 1.4.0: + VIII. Documentation Synchronization; + doc-sync merge quality gate.
 
 Added sections:
-  - Development Workflow & Requirements Traceability → Branching & Merge Discipline
+  - Core Principles → VIII. Documentation Synchronization
+  - Development Workflow & Requirements Traceability → quality gate bullet for doc sync
 
 Removed sections: none
 
 Templates requiring updates:
-  - .specify/templates/plan-template.md ✅ no change needed (references
-    constitution generically via "Gates determined based on constitution file")
+  - .specify/templates/plan-template.md ✅ no change needed (Constitution Check references
+    the constitution generically; new principle is picked up automatically)
   - .specify/templates/spec-template.md ✅ no change needed (no constitution refs)
-  - .specify/templates/tasks-template.md ✅ no change needed (no constitution refs)
+  - .specify/templates/tasks-template.md ✅ no change needed (Polish phase already includes
+    "Documentation updates in docs/")
 
 Follow-up TODOs: none
 -->
@@ -107,6 +109,23 @@ Rationale: The task is graded on architecture clarity, maintainability, and the 
 to identify future improvements; explicit design notes and a triaged backlog make those
 decisions reviewable and demonstrate forward planning without scope creep.
 
+### VIII. Documentation Synchronization
+
+Every change MUST include an explicit assessment of whether documentation needs updating,
+and any documentation the change renders inaccurate MUST be updated within the same change.
+The assessment MUST cover, where relevant: the API contract
+(`specs/**/contracts/openapi.yaml`), feature specs/plans/quickstart under `specs/`, the
+product and operations docs under `docs/`, the top-level `README.md`, environment-variable
+references (e.g. `.envs/`), and inline docstrings. A change that alters behavior,
+interfaces, configuration, or workflow without reconciling the affected documentation is
+incomplete and MUST NOT be merged. When a change genuinely requires no documentation update,
+that conclusion MUST be the result of a deliberate check, not a silent omission.
+
+Rationale: Documentation is part of the deliverable's reviewable surface (Principle VII);
+silently drifting docs mislead reviewers, operators, and future contributors. Pairing every
+change with a documentation-impact check keeps the design notes, API contract, and runbooks
+trustworthy — the documentation analogue of Test Synchronization (Principle V).
+
 ## Technology & Security Constraints
 
 - Stack baseline: Django + Django REST Framework + Celery, as provided by the
@@ -133,8 +152,9 @@ decisions reviewable and demonstrate forward planning without scope creep.
   admin interface, extensibility) and MUST be reconciled against the plan before
   implementation begins.
 - Quality gates before merge: code MUST pass its Pytest suite, contain no
-  hardcoded secrets, use type hints, and include tests for any changed business
-  logic (Principles IV and V).
+  hardcoded secrets, use type hints, include tests for any changed business
+  logic (Principles IV and V), and reconcile any documentation the change affects
+  after an explicit doc-impact check (Principle VIII).
 
 ### Branching & Merge Discipline
 
@@ -181,4 +201,4 @@ new principle or materially expanded section, PATCH for clarifications and wordi
 fixes. Dependent templates under `.specify/templates/` MUST be reviewed for
 consistency on every amendment.
 
-**Version**: 1.3.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-17
+**Version**: 1.4.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-19
