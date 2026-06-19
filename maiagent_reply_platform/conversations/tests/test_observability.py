@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import logging
 from unittest import mock
 
+import pytest
+
 from maiagent_reply_platform.conversations import tasks as tasks_mod
+from maiagent_reply_platform.conversations.models import Status
 from maiagent_reply_platform.conversations.services import metrics
+from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
 
 
 class TestEmitQueueDepth:
@@ -33,5 +38,65 @@ class TestEmitQueueDepth:
             mock.patch.object(tasks_mod, "get_metrics", return_value=backend),
         ):
             tasks_mod.emit_queue_depth()  # must not raise
+
+        backend.gauge.assert_not_called()
+
+
+@pytest.mark.django_db
+class TestCheckFailureRate:
+    """Issue #20: the failure-rate alert fires (WARNING + gauge) only when the
+    rate exceeds the threshold over a meaningful sample.
+    """
+
+    @staticmethod
+    def _seed(completed: int, failed: int) -> None:
+        ConversationFactory.create_batch(completed, status=Status.COMPLETED)
+        ConversationFactory.create_batch(failed, status=Status.FAILED)
+
+    def test_warns_and_gauges_when_above_threshold(self, settings, caplog):
+        min_sample = 4
+        threshold = 0.5
+        expected_rate = 0.8
+        settings.REPLY_FAILURE_RATE_MIN_SAMPLE = min_sample
+        settings.REPLY_FAILURE_RATE_THRESHOLD = threshold
+        self._seed(completed=1, failed=4)  # 4 of 5 failed → 0.8
+        backend = mock.Mock()
+
+        with (
+            mock.patch.object(tasks_mod, "get_metrics", return_value=backend),
+            caplog.at_level(logging.WARNING),
+        ):
+            tasks_mod.check_failure_rate()
+
+        name, rate = backend.gauge.call_args.args
+        assert name == metrics.METRIC_REPLY_FAILURE_RATE
+        assert rate == pytest.approx(expected_rate)
+        assert any("failure rate" in r.getMessage().lower() for r in caplog.records)
+
+    def test_silent_below_threshold(self, settings, caplog):
+        min_sample = 4
+        threshold = 0.5
+        settings.REPLY_FAILURE_RATE_MIN_SAMPLE = min_sample
+        settings.REPLY_FAILURE_RATE_THRESHOLD = threshold
+        self._seed(completed=8, failed=2)  # 0.2 < 0.5
+        backend = mock.Mock()
+
+        with (
+            mock.patch.object(tasks_mod, "get_metrics", return_value=backend),
+            caplog.at_level(logging.WARNING),
+        ):
+            tasks_mod.check_failure_rate()
+
+        backend.gauge.assert_called_once()  # still observed for dashboards
+        assert not any("failure rate" in r.getMessage().lower() for r in caplog.records)
+
+    def test_ignores_small_sample(self, settings):
+        min_sample = 20
+        settings.REPLY_FAILURE_RATE_MIN_SAMPLE = min_sample
+        self._seed(completed=0, failed=3)  # below min_sample → no signal
+        backend = mock.Mock()
+
+        with mock.patch.object(tasks_mod, "get_metrics", return_value=backend):
+            tasks_mod.check_failure_rate()
 
         backend.gauge.assert_not_called()

@@ -3,9 +3,11 @@ from __future__ import annotations
 import logging
 import random
 import time
+from datetime import timedelta
 
 from celery import current_app
 from celery import shared_task
+from django.conf import settings
 from django.utils import timezone
 
 from .models import Conversation
@@ -13,6 +15,7 @@ from .models import Status
 from .services.ai_client import AIServiceError
 from .services.metrics import METRIC_REPLY_COMPLETED
 from .services.metrics import METRIC_REPLY_FAILED
+from .services.metrics import METRIC_REPLY_FAILURE_RATE
 from .services.metrics import METRIC_REPLY_LATENCY
 from .services.metrics import METRIC_REPLY_QUEUE_DEPTH
 from .services.metrics import get_metrics
@@ -23,6 +26,13 @@ logger = logging.getLogger(__name__)
 # Celery's default queue name; the queue whose backlog the observability beat
 # task reports (issue #20).
 DEFAULT_QUEUE_NAME = "celery"
+
+# Failure-rate alert defaults (issue #20), overridable via settings so ops can
+# tune sensitivity without a redeploy. The minimum sample size avoids alerting on
+# a noisy handful of conversations.
+FAILURE_RATE_THRESHOLD_DEFAULT = 0.2
+FAILURE_RATE_WINDOW_MINUTES_DEFAULT = 15
+FAILURE_RATE_MIN_SAMPLE_DEFAULT = 20
 
 # Exponential-backoff bounds for provider retries (issue #18). The first retry
 # waits up to ``RETRY_BASE_DELAY`` seconds and the ceiling doubles each attempt,
@@ -147,3 +157,52 @@ def emit_queue_depth() -> None:
         logger.warning("Unable to read Celery queue depth", exc_info=True)
         return
     get_metrics().gauge(METRIC_REPLY_QUEUE_DEPTH, depth)
+
+
+@shared_task
+def check_failure_rate() -> None:
+    """Alert when the recent reply failure rate exceeds the threshold (issue #20).
+
+    Intended to run on a beat schedule. Computes ``failed / terminal`` over a
+    rolling window; below a minimum sample size it stays silent (too few replies
+    to be meaningful). When there is enough data it always emits the rate as a
+    gauge for dashboards, and logs a WARNING — the alert signal routed by the
+    log/metrics pipeline — only when the rate is above the threshold.
+    """
+    threshold = getattr(
+        settings,
+        "REPLY_FAILURE_RATE_THRESHOLD",
+        FAILURE_RATE_THRESHOLD_DEFAULT,
+    )
+    window_minutes = getattr(
+        settings,
+        "REPLY_FAILURE_RATE_WINDOW_MINUTES",
+        FAILURE_RATE_WINDOW_MINUTES_DEFAULT,
+    )
+    min_sample = getattr(
+        settings,
+        "REPLY_FAILURE_RATE_MIN_SAMPLE",
+        FAILURE_RATE_MIN_SAMPLE_DEFAULT,
+    )
+
+    since = timezone.now() - timedelta(minutes=window_minutes)
+    terminal = Conversation.objects.filter(
+        updated_at__gte=since,
+        status__in=[Status.COMPLETED, Status.FAILED],
+    )
+    total = terminal.count()
+    if total < min_sample:
+        return
+
+    failed = terminal.filter(status=Status.FAILED).count()
+    rate = failed / total
+    get_metrics().gauge(METRIC_REPLY_FAILURE_RATE, rate)
+    if rate > threshold:
+        logger.warning(
+            "Reply failure rate %.2f exceeds threshold %.2f (%d/%d in last %dm)",
+            rate,
+            threshold,
+            failed,
+            total,
+            window_minutes,
+        )
