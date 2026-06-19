@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from django import forms
 from django.contrib import admin
 from django.contrib.postgres.search import SearchQuery
 from django.contrib.postgres.search import SearchRank
@@ -12,6 +13,8 @@ from django.db.models.functions import Coalesce
 from .models import Conversation
 from .models import Message
 from .models import Scenario
+from .services.config_validation import ConfigValidationError
+from .services.config_validation import validate_routing
 
 # Text search configuration backed by zhparser (see migration 0004). Used for
 # both the stored search_vector and the parsed query so Chinese terms segment
@@ -28,8 +31,10 @@ class MessageInline(admin.TabularInline):
     model = Message
     extra = 0
     can_delete = False
-    fields = ("role", "content", "created_at")
-    readonly_fields = ("role", "content", "created_at")
+    # ``metadata`` surfaces the routed model per assistant turn (issue #17) so
+    # staff can audit which model produced each reply.
+    fields = ("role", "content", "metadata", "created_at")
+    readonly_fields = ("role", "content", "metadata", "created_at")
     ordering = ("created_at",)
 
     def has_add_permission(self, request, obj=None) -> bool:
@@ -135,10 +140,34 @@ class ConversationAdmin(admin.ModelAdmin):
         return False
 
 
+class ScenarioAdminForm(forms.ModelForm):
+    """Scenario form that enforces routing boundary validation in the admin.
+
+    Without this, staff editing routing weights through the admin would bypass the
+    serializer's checks (the admin writes the JSONField directly), letting a
+    malformed routing block reach ``get_provider`` at reply time (issue #17, M1).
+    Reuses the shared validator so the admin and API stay in lockstep.
+    """
+
+    class Meta:
+        model = Scenario
+        fields = "__all__"  # noqa: DJ007 - admin builds the field set; keep it model-driven
+
+    def clean_config(self) -> dict:
+        config = self.cleaned_data["config"]
+        if isinstance(config, dict) and "routing" in config:
+            try:
+                validate_routing(config["routing"])
+            except ConfigValidationError as exc:
+                raise forms.ValidationError(str(exc)) from exc
+        return config
+
+
 @admin.register(Scenario)
 class ScenarioAdmin(admin.ModelAdmin):
     """Staff management of reply scenarios (FR-011)."""
 
+    form = ScenarioAdminForm
     list_display = ("name", "slug", "is_default", "is_active", "updated_at")
     list_filter = ("is_default", "is_active")
     search_fields = ("name", "slug")

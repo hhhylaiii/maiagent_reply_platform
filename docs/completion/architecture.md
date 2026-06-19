@@ -22,13 +22,14 @@ maiagent_reply_platform/conversations/
 ├── admin.py               # 業務人員管理介面（FR-010, FR-011）
 ├── tasks.py               # Celery 任務 generate_ai_reply（重試 / 狀態轉換）
 ├── services/
-│   ├── ai_client.py       # ReplyProvider 協定 + SimulatedReplyProvider + get_provider（P4 縫）
-│   └── reply.py           # 編排：組 prompt、呼叫 provider、附加 assistant 訊息
+│   ├── ai_client.py       # ReplyProvider 協定 + provider registry + 路由策略 + get_provider
+│   ├── config_validation.py # 共用 routing config 驗證器（API 與 Admin 共用）
+│   └── reply.py           # 編排：組 prompt、呼叫 provider、附加 assistant 訊息（記錄模型）
 ├── api/
-│   ├── serializers.py     # 讀 / 寫序列化器 + 邊界驗證
+│   ├── serializers.py     # 讀 / 寫序列化器 + 邊界驗證（含 routing）
 │   ├── throttling.py      # per-user / tier-aware 流量限制（FR-017）
 │   └── views.py           # ConversationViewSet / ScenarioViewSet
-├── migrations/            # 0001 初始 / 0002 預設場景 / 0003 單一預設約束
+├── migrations/            # 0001 初始 / 0002 預設場景 / 0003 單一預設約束 / 0004 全文檢索 / 0005 Message.metadata
 └── tests/                 # models / services / tasks / api / admin / 併發 / 效能 / openapi
 ```
 
@@ -40,9 +41,10 @@ maiagent_reply_platform/conversations/
 | `api/serializers.py` | 輸入驗證（訊息長度、場景、`config` 結構）、輸出塑形（隱藏 `error_detail`） |
 | `api/throttling.py` | 提交端點 burst / sustained 雙層限流、讀取端點獨立額度、tier 擴充點 |
 | `tasks.py` | 重試 / 失敗政策與狀態轉換（薄、可單元測試） |
-| `services/reply.py` | 編排：建 prompt、呼叫 provider、附加 assistant 訊息 |
-| `services/ai_client.py` | provider 協定與模擬實作；`get_provider` 為 P4 路由縫 |
-| `admin.py` | 業務人員稽核與場景管理 |
+| `services/reply.py` | 編排：建 prompt、呼叫 provider、附加 assistant 訊息（於 `metadata` 記錄實際模型） |
+| `services/ai_client.py` | provider 協定、registry（name→class）與 `default`/`weighted`/`fallback` 路由；`get_provider` 依 `config.routing` 選 provider |
+| `services/config_validation.py` | routing config 驗證器（中性 `ValueError`），序列化器與 Admin form 共用以一致把關 |
+| `admin.py` | 業務人員稽核與場景管理（`ScenarioAdminForm` 對 routing 做同等驗證） |
 
 ## 3. 資料模型
 
@@ -57,9 +59,9 @@ User (AUTH_USER_MODEL) 1───* Conversation *───1 Scenario
 
 | 實體 | 主鍵 | 重點欄位 | 設計考量 |
 |------|------|----------|----------|
-| **Scenario** | BigAuto + 唯一 slug | `config`(JSON)、`is_default`、`is_active` | 驅動生成；單一預設不變式（save() + DB partial unique）；`config` 為 P4 擴充點 |
+| **Scenario** | BigAuto + 唯一 slug | `config`(JSON)、`is_default`、`is_active` | 驅動生成；單一預設不變式（save() + DB partial unique）；`config.routing` 驅動多模型路由 |
 | **Conversation** | **UUID** | `user`、`scenario`(PROTECT)、`status`、`error_detail` | UUID 防枚舉；索引 `(user,created_at)`、`(status)`；`error_detail` 不外露 |
-| **Message** | BigAuto | `role`(user/assistant)、`content` | 附加式（append-only），支援多輪；索引 `(conversation,created_at)` |
+| **Message** | BigAuto | `role`(user/assistant)、`content`、`metadata`(JSON) | 附加式（append-only），支援多輪；assistant 訊息 `metadata` 記錄實際模型；索引 `(conversation,created_at)` |
 
 狀態機：
 
@@ -89,7 +91,7 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 |------|-----------|
 | 對話建模為 session + messages | 支援多輪歷史與彈性擴充，貼合「會話歷史」需求 |
 | 單一 Celery 任務 + **在任務內**重試 | 終態確定性記錄（eager 模式下 Celery 重試計數不可靠） |
-| 模擬 provider 置於 `get_provider` 縫後 | 可替換真實服務、為 P4 多模型路由鋪路，且為**完整**實作非佔位 |
+| provider registry + 策略路由置於 `get_provider` 縫後 | 場景依 `config.routing` 選模型（權重 / fallback），可即時調權重、可替換真實服務，且為**完整**實作非佔位 |
 | UUID 對話主鍵 | 防枚舉，避免洩漏資料量 / 他人對話 ID |
 | 場景以 slug 為外部鍵 | 人類可讀、穩定的 URL |
 | 單一預設不變式雙重保障 | `save()` 先取消舊預設（單寫路徑）+ DB partial unique（擋併發） |
@@ -118,10 +120,11 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 
 ## 8. 可擴充性（Extensibility）
 
-- **多模型路由（P4）**：擴充 `Scenario.config` 的 `routing` 區塊 + `get_provider`，
-  **不需**改動核心呼叫端。
-- **全文檢索（P5）**：於 `Message.content` 加搜尋索引（PostgreSQL SearchVector）；
-  搜尋文字已隔離於 `Message`。
+- **多模型路由（P4 / #17，已交付）**：`Scenario.config.routing` 以 `default`/`weighted`/`fallback`
+  策略驅動 `get_provider`，權重經 API / Admin 即時生效；真實模型 SDK 只需在 `PROVIDER_REGISTRY`
+  註冊（name→class）即可，**不需**改動核心呼叫端。
+- **全文檢索（P5 / #16，已交付）**：`Message.search_vector`（zhparser `chinese`）+ GIN 索引支撐
+  Admin 對話搜尋與相關度排序。
 - **水平擴展**：Celery worker 無狀態可擴副本；web 層 gunicorn 多 worker。
 
 擴充點與待辦對應見 [governance/backlog.md §4](../governance/backlog.md)。

@@ -169,6 +169,13 @@ components:
         id: { type: integer, readOnly: true }
         role: { $ref: '#/components/schemas/Role' }
         content: { type: string }
+        metadata:
+          type: object
+          readOnly: true
+          additionalProperties: true
+          description: >-
+            Routing provenance for the turn; assistant replies carry
+            `model_name` (the model the scenario routing actually selected).
         created_at: { type: string, format: date-time, readOnly: true }
 
     MessageCreate:

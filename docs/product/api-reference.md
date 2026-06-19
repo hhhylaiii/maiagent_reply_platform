@@ -98,8 +98,8 @@
   "scenario": "default",
   "status": "pending | processing | completed | failed",
   "messages": [
-    { "id": 1, "role": "user", "content": "…", "created_at": "ISO-8601" },
-    { "id": 2, "role": "assistant", "content": "…", "created_at": "ISO-8601" }
+    { "id": 1, "role": "user", "content": "…", "metadata": {}, "created_at": "ISO-8601" },
+    { "id": 2, "role": "assistant", "content": "…", "metadata": { "model_name": "gpt-4o" }, "created_at": "ISO-8601" }
   ],
   "created_at": "ISO-8601",
   "updated_at": "ISO-8601"
@@ -108,6 +108,9 @@
 
 > **`error_detail` 永不外露**：失敗時的內部錯誤細節僅存於資料庫、僅 Admin 可見，
 > 不會出現在任何 API 回應（FR-014）。
+
+> **`metadata`（唯讀）**：路由溯源資訊。assistant 訊息帶 `model_name`——場景路由實際選用的
+> 模型，供事後 A/B 與成本分析（FR-015 / #17）。user 訊息為空物件 `{}`。
 
 ---
 
@@ -145,8 +148,21 @@
 | `simulate_latency` | bool |
 | `force_failure` | bool |
 | `max_latency_ms` | int，0–60000（明確拒絕 bool） |
+| `routing` | object，多模型路由區塊（見下）|
 
-未知鍵允許通過（P4 多模型路由的前向相容擴充點）。違反規則回 `400`。
+**`config.routing` 多模型路由（FR-015 / #17）**
+
+```json
+{ "routing": { "strategy": "weighted",
+  "providers": [ { "name": "gpt-4o", "weight": 90 }, { "name": "gpt-4o-mini", "weight": 10 } ] } }
+```
+
+| 欄位 | 規則 |
+|------|------|
+| `strategy` | `default`（首個 provider）/ `weighted`（依權重隨機）/ `fallback`（依序嘗試至成功） |
+| `providers` | 非空陣列，至多 20 筆；每筆需有非空字串 `name`；`weight` 為 0–1,000,000 整數（選填，明確拒絕 bool）|
+
+權重經 API / Admin 調整後即時生效（不需重啟）。其餘未知鍵仍允許通過（前向相容擴充點）。違反規則回 `400`。
 
 ### 4.4 Scenario 物件結構
 

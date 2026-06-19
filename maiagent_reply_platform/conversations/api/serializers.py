@@ -7,6 +7,12 @@ from rest_framework import serializers
 from maiagent_reply_platform.conversations.models import Conversation
 from maiagent_reply_platform.conversations.models import Message
 from maiagent_reply_platform.conversations.models import Scenario
+from maiagent_reply_platform.conversations.services.config_validation import (
+    ConfigValidationError,
+)
+from maiagent_reply_platform.conversations.services.config_validation import (
+    validate_routing,
+)
 
 MESSAGE_MAX_LENGTH = 4000
 
@@ -32,7 +38,7 @@ class MessageSerializer(serializers.ModelSerializer[Message]):
 
     class Meta:
         model = Message
-        fields = ["id", "role", "content", "created_at"]
+        fields = ["id", "role", "content", "metadata", "created_at"]
         read_only_fields = fields
 
 
@@ -145,5 +151,14 @@ class ScenarioWriteSerializer(serializers.ModelSerializer[Scenario]):
             if not 0 <= latency <= CONFIG_MAX_LATENCY_MS:
                 msg = f"'max_latency_ms' must be between 0 and {CONFIG_MAX_LATENCY_MS}."
                 raise serializers.ValidationError(msg)
+
+        if "routing" in value:
+            # Delegate to the shared validator so the API and the Django admin
+            # form enforce identical routing rules (issue #17). Translate the
+            # framework-neutral error into a DRF field error.
+            try:
+                validate_routing(value["routing"])
+            except ConfigValidationError as exc:
+                raise serializers.ValidationError(str(exc)) from exc
 
         return value

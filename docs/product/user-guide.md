@@ -161,9 +161,26 @@ curl http://localhost:8000/api/scenarios/ \
 | `max_latency_ms` | int (0–60000) | 模擬延遲上限 |
 | `simulate_latency` | bool | 是否注入延遲（測試用） |
 | `force_failure` | bool | 強制觸發失敗路徑（測試用） |
+| `routing` | object | 多模型路由區塊（見下節） |
 
-> `config` 為前向相容的擴充點：未知鍵會被保留，供未來多模型路由（P4）使用。
-> 整體序列化後不可超過 10,000 bytes。
+> `config` 整體序列化後不可超過 10,000 bytes；未知鍵會被保留（前向相容擴充點）。
+
+### 3.4 多模型路由（`config.routing`）
+
+不同場景對模型需求不同（客服重速度與成本、知識管理重準確度）。在場景 `config` 加入 `routing`
+即可依策略分流：
+
+```json
+{ "routing": { "strategy": "weighted",
+  "providers": [ { "name": "gpt-4o", "weight": 90 }, { "name": "gpt-4o-mini", "weight": 10 } ] } }
+```
+
+- **strategy**：`default`（用第一個 provider）/ `weighted`（依權重分配流量，適合 A/B 與漸進式切換）/
+  `fallback`（依序嘗試，前者失敗才換下一個）。
+- **權重即時生效**：透過此頁的場景編輯或 API 調整 `weight` 後，新查詢立即依新權重路由，**不需重新部署**。
+- **可追溯**：每則回覆會在 `Message.metadata.model_name` 記錄實際使用的模型，供事後分析路由效果。
+
+> 真實模型尚未接上前，所有 provider 由模擬實作服務並以各自名稱標示，路由行為仍可端到端驗證。
 
 ## 4. 互動式 API 文件
 

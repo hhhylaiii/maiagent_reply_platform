@@ -33,8 +33,9 @@ Admin 稽核對話與管理場景設定。
 - **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
 - **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
   讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。
-- **可擴充**：AI provider 置於 `get_provider(scenario)` 抽象縫後，未來接真實模型 / 多模型路由
-  （P4）不需改動核心。
+- **多模型路由**：場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，
+  權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
+  （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
 - **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
 - **自動 API 文件**：drf-spectacular 產生 OpenAPI schema 與 Swagger UI。
 
