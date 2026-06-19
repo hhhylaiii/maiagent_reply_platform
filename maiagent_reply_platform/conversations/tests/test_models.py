@@ -108,6 +108,16 @@ class TestMessage:
         assert ordered[0] == first
         assert ordered[1] == second
 
+    def test_metadata_defaults_to_empty_dict(self):
+        # Routing provenance (issue #17); empty until an assistant turn records it.
+        message = MessageFactory()
+        assert message.metadata == {}
+
+    def test_metadata_persists_routed_model(self):
+        message = MessageFactory(metadata={"model_name": "gpt-4o"})
+        message.refresh_from_db()
+        assert message.metadata == {"model_name": "gpt-4o"}
+
 
 class TestMessageSearchVector:
     """The search_vector column is maintained by a database trigger (issue #16)."""

@@ -123,6 +123,11 @@ class Message(models.Model):
     )
     role = models.CharField(_("role"), max_length=20, choices=Role)
     content = models.TextField(_("content"))
+    # Per-message routing/provenance details (issue #17). For assistant turns the
+    # reply service records ``{"model_name": ...}`` — the provider actually
+    # selected by scenario routing — so every reply is traceable to its model for
+    # later A/B and cost analysis. User turns leave this an empty dict.
+    metadata = models.JSONField(_("metadata"), default=dict, blank=True)
     # Full-text search vector over ``content`` (issue #16). Populated by a
     # database trigger using the ``chinese`` (zhparser) text search
     # configuration, so it is never written from Python — hence ``editable=False``
