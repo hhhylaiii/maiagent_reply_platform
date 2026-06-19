@@ -3,6 +3,8 @@ from __future__ import annotations
 from uuid import uuid4
 
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchVectorField
 from django.db import models
 from django.db import transaction
 from django.utils.translation import gettext_lazy as _
@@ -121,12 +123,25 @@ class Message(models.Model):
     )
     role = models.CharField(_("role"), max_length=20, choices=Role)
     content = models.TextField(_("content"))
+    # Full-text search vector over ``content`` (issue #16). Populated by a
+    # database trigger using the ``chinese`` (zhparser) text search
+    # configuration, so it is never written from Python — hence ``editable=False``
+    # and ``null=True`` (the trigger fills it on INSERT/UPDATE). See migration
+    # 0004 for the extension, configuration, trigger, and backfill.
+    search_vector = SearchVectorField(
+        _("search vector"),
+        null=True,
+        editable=False,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["created_at"]
         indexes = [
             models.Index(fields=["conversation", "created_at"]),
+            # GIN index backing full-text search so the admin keyword search
+            # avoids a sequential ILIKE scan at the SC-006 data target.
+            GinIndex(fields=["search_vector"], name="message_search_vector_gin"),
         ]
 
     def __str__(self) -> str:
