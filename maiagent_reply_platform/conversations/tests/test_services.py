@@ -225,3 +225,66 @@ class TestGetProviderFallbackStrategy:
     def test_empty_chain_raises_ai_service_error(self):
         with pytest.raises(ai_client.AIServiceError):
             ai_client.FallbackProvider([]).generate("hi", {})
+
+
+class TestGetProviderDefensive:
+    """Malformed routing config — e.g. saved straight through Admin/shell, which
+    bypass the serializer's boundary validation — must degrade to a safe provider
+    rather than raising inside the Celery task (which would leave the conversation
+    stuck in PROCESSING). Issue #17 finding M1.
+    """
+
+    def test_provider_missing_name_degrades_to_simulated(self):
+        scenario = _scenario(
+            {"routing": {"strategy": "weighted", "providers": [{"weight": 5}]}},
+        )
+        provider = ai_client.get_provider(scenario)
+        assert isinstance(provider, ai_client.SimulatedReplyProvider)
+
+    def test_non_list_providers_degrades_to_simulated(self):
+        # e.g. an admin/shell write of `"providers": "gpt-4o"` (a scalar).
+        scenario = _scenario(
+            {"routing": {"strategy": "weighted", "providers": "gpt-4o"}},
+        )
+        provider = ai_client.get_provider(scenario)
+        assert isinstance(provider, ai_client.SimulatedReplyProvider)
+
+    def test_non_dict_provider_entries_are_skipped(self):
+        scenario = _scenario(
+            {
+                "routing": {
+                    "strategy": "default",
+                    "providers": ["gpt-4o", {"name": "real"}],
+                },
+            },
+        )
+        assert ai_client.get_provider(scenario).name == "real"
+
+    def test_non_integer_weight_does_not_raise(self):
+        scenario = _scenario(
+            {
+                "routing": {
+                    "strategy": "weighted",
+                    "providers": [
+                        {"name": "a", "weight": "lots"},
+                        {"name": "b", "weight": "more"},
+                    ],
+                },
+            },
+        )
+        names = {ai_client.get_provider(scenario).name for _ in range(20)}
+        assert names <= {"a", "b"}
+
+    def test_fallback_skips_malformed_entries(self):
+        scenario = _scenario(
+            {
+                "routing": {
+                    "strategy": "fallback",
+                    "providers": [{"weight": 1}, {"name": "ok"}],
+                },
+            },
+        )
+        provider = ai_client.get_provider(scenario)
+        reply = provider.generate("hi", {})
+        assert provider.name == "ok"
+        assert "ok" in reply

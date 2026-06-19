@@ -80,6 +80,20 @@ class TestGenerateAIReply:
         reply = conversation.messages.get(role=Role.ASSISTANT)
         assert reply.metadata == {"model_name": "gpt-4o"}
 
+    def test_malformed_routing_completes_via_simulated_fallback(self):
+        # M1: routing saved directly (bypassing serializer validation) must not
+        # crash the task or leave the conversation stuck in PROCESSING — it
+        # degrades to the simulated provider and still completes.
+        conversation, user_message = _seed(
+            config={"routing": {"strategy": "weighted", "providers": [{"weight": 5}]}},
+        )
+
+        generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        assert conversation.status == Status.COMPLETED
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
+
     def test_reply_without_routing_records_default_model(self):
         conversation, user_message = _seed(config={})
 

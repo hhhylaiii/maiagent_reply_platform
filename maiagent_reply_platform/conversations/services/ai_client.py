@@ -140,7 +140,12 @@ def get_provider(scenario) -> ReplyProvider:
     if not isinstance(routing, dict):
         return SimulatedReplyProvider()
 
-    providers = routing.get("providers") or []
+    # Tolerate malformed entries here even though the API/admin validate routing:
+    # config can still be written via shell/data-migration/direct ORM, and an
+    # uncaught error in get_provider runs inside the Celery task — it would not be
+    # an AIServiceError, so the task would crash and leave the conversation stuck
+    # in PROCESSING. Degrading to the simulated provider keeps replies flowing.
+    providers = _well_formed_providers(routing.get("providers"))
     if not providers:
         return SimulatedReplyProvider()
 
@@ -153,6 +158,35 @@ def get_provider(scenario) -> ReplyProvider:
     return build_provider(providers[0]["name"])
 
 
+def _well_formed_providers(providers: object) -> list[dict]:
+    """Keep only provider entries with a non-empty string ``name``.
+
+    Drops anything malformed (non-list input, scalar entries, missing/blank name)
+    so a bad routing block degrades gracefully instead of raising at reply time.
+    """
+    if not isinstance(providers, list):
+        return []
+    return [
+        provider
+        for provider in providers
+        if isinstance(provider, dict)
+        and isinstance(provider.get("name"), str)
+        and provider["name"].strip()
+    ]
+
+
+def _safe_weight(value: object) -> int:
+    """Coerce a provider ``weight`` to a non-negative int, defaulting to 0.
+
+    A non-numeric weight (possible when validation was bypassed) must not raise
+    inside the router; it simply contributes no share to the weighted draw.
+    """
+    try:
+        return max(int(value), 0)  # type: ignore[arg-type]
+    except TypeError, ValueError:
+        return 0
+
+
 def _weighted_provider(providers: list[dict]) -> ReplyProvider:
     """Pick one provider at random, weighted by each entry's ``weight``.
 
@@ -160,7 +194,7 @@ def _weighted_provider(providers: list[dict]) -> ReplyProvider:
     misconfiguration still serves traffic instead of raising.
     """
     names = [p["name"] for p in providers]
-    weights = [max(int(p.get("weight", 0)), 0) for p in providers]
+    weights = [_safe_weight(p.get("weight", 0)) for p in providers]
     if sum(weights) <= 0:
         # Non-cryptographic traffic splitting; randomness is not security-relevant.
         chosen = random.choice(names)  # noqa: S311
