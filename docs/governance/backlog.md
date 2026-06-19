@@ -11,7 +11,7 @@
 |------|------|------|---------------|--------------|
 | OPT-003 | 提交端點流量限制（rate limiting） | 安全 | ✅ 已交付（FR-017） | [#15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15) |
 | FR-016 / P5 | 對話記錄全文檢索 | 功能（附加挑戰） | P1 | [#16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
-| FR-015 / P4 | 多 AI 模型路由與動態權重 | 功能（附加挑戰） | P1 | [#17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
+| FR-015 / P4 | 多 AI 模型路由與動態權重 | 功能（附加挑戰） | ✅ 已交付（#17） | [#17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
 | OPT-008 | Celery 重試加指數退避（exponential backoff） | 可靠度 | P2 | [#18](https://github.com/hhhylaiii/maiagent_reply_platform/issues/18) |
 | OPT-001 | 以推播取代輪詢回傳回覆 | UX / 效能 | P2 | [#19](https://github.com/hhhylaiii/maiagent_reply_platform/issues/19) |
 | OPT-004 | Admin date_hierarchy 大資料量隱憂與監控 | 技術債 / 可觀測性 | P3 | [#20](https://github.com/hhhylaiii/maiagent_reply_platform/issues/20) |
@@ -33,9 +33,10 @@
 ## 3. 優先級判讀
 
 - **已交付**：流量限制（#15 / OPT-003 / FR-017）已補上，提交端點具備每分鐘突發 +
-  每小時持續限流，讀取端點另有獨立額度。
-- **P1**：考題的附加挑戰（多模型路由 #17、全文檢索 #16），展示可擴充性價值。
-  架構已預留縫：`get_provider(scenario)` 與 `Message.content` 分別為兩者的擴充點。
+  每小時持續限流，讀取端點另有獨立額度。多模型路由（#17 / FR-015）亦已交付，於預留的
+  `get_provider(scenario)` 縫後實作 `default`/`weighted`/`fallback` 策略與權重即時調整。
+- **P1**：考題附加挑戰已落地，展示可擴充性價值——架構刻意預留的擴充縫
+  （`get_provider(scenario)`、`Message.search_vector`）使 #17 路由與 #16 全文檢索皆低成本交付。
 - **P2**：可靠度與 UX 改善（退避 #18、推播 #19）。
 - **P3**：規模成長後才需處理的技術債（#20）。
 
@@ -45,7 +46,7 @@
 
 | 待辦 | 擴充點 | 是否需 schema 變更 |
 |------|--------|--------------------|
-| 多模型路由（P4） | `Scenario.config` 加 `routing` 區塊 + 擴充 `get_provider` | 否 |
+| 多模型路由（P4，✅ 已交付 #17） | `Scenario.config.routing` 區塊 + registry 路由策略，於 `get_provider` 縫後實作 | 否（用 `Message.metadata`）|
 | 全文檢索（P5） | 於 `Message.content` 加搜尋索引（如 PostgreSQL SearchVector） | 是（加索引） |
 | 推播取代輪詢 | API 層加 SSE / WebSocket，生成完成後推送 | 否 |
 | 指數退避 | `tasks.py` 重試迴圈加退避策略 | 否 |

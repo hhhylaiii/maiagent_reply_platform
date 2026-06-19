@@ -117,8 +117,9 @@ auth-token、OpenAPI schema 與 Swagger UI。新功能 app 對齊既有 `users` 
 - **水平擴展 worker**：Celery worker 為無狀態，可依負載增加副本數。
 - **Web 層**：gunicorn 多 worker；Traefik 可作負載平衡入口。
 - **資料庫**：索引已對齊查詢模式；如需更高讀取量可加讀取副本。
-- **AI provider 抽象縫**：`get_provider(scenario)` 為單一替換點，未來接真實模型或
-  多模型路由（P4）不需改動呼叫端。
+- **AI provider 抽象縫**：`get_provider(scenario)` 依 `config.routing` 在 provider registry 上做
+  `default`/`weighted`/`fallback` 路由（#17 已交付）；接真實模型只需在 registry 註冊 name→class，
+  不需改動呼叫端。
 
 ## 8. 可觀測性現況與缺口
 

@@ -15,8 +15,9 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 - **US3（P3）** 場景設定管理（含單一預設不變式與 `config` 驗證）
 - **OPT-003 / FR-017** 對話提交與讀取端點 per-user 流量限制
 
-附加挑戰（P4 多模型路由、P5 全文檢索）依憲章「MVP 優先」延後，架構已預留擴充縫，
-並開立 GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）。
+附加挑戰於核心交付後，循預留的擴充縫低成本落地：**P4 多模型路由（#17 / FR-015）** 與
+**P5 全文檢索（#16 / FR-016）** 皆已交付。其餘優化項以 GitHub Issue 治理
+（見 [governance/backlog.md](../governance/backlog.md)）。
 
 ## 2. 需求驗收對照（Traceability）
 
@@ -35,6 +36,8 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | FR-012 分頁 | DRF PageNumberPagination（每頁 20） | `tests/test_performance.py` |
 | FR-013 認證 / 授權 | `IsAuthenticated` + 擁有權過濾 + staff 限定 | `tests/api/test_views.py`、`test_scenarios.py` |
 | FR-014 不洩漏 | 序列化器隱藏 `error_detail` | `tests/api/test_views.py` |
+| FR-015 多模型路由 | `services/ai_client.py`（registry + 策略）、`Message.metadata` 溯源、`config_validation` 邊界驗證 | `tests/test_services.py`、`test_tasks.py`、`test_scenarios.py`、`test_admin.py` |
+| FR-016 全文檢索 | `Message.search_vector`（zhparser）+ GIN 索引、Admin 相關度搜尋 | `tests/test_models.py`、`test_admin.py` |
 | FR-017 流量限制 | `api/throttling.py` + `ConversationViewSet.get_throttles` | `tests/api/test_throttling.py` |
 
 成功標準（SC-001~006）驗證集中於 `tests/test_performance.py` 與
@@ -45,7 +48,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | 測試檔 | 範圍 |
 |--------|------|
 | `tests/test_models.py` | 模型規則、單一預設不變式、狀態 |
-| `tests/test_services.py` | provider / `generate_reply` 編排 |
+| `tests/test_services.py` | provider 協定 / 路由策略（weighted/fallback/防禦降級）/ `generate_reply` 編排 |
 | `tests/test_tasks.py` | 非同步流程：成功路徑、失敗 → 重試 → failed |
 | `tests/api/test_views.py` | 提交 / 列表 / 取回、驗證 400、認證 401/403、擁有權 404 |
 | `tests/api/test_scenarios.py` | 場景 CRUD、staff 限定、`config` 驗證 |
