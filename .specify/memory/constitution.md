@@ -1,11 +1,13 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version change: 1.3.0 → 1.4.0
-Bump rationale: Added Principle VIII. Documentation Synchronization, requiring every change
-  to include an explicit doc-impact assessment and to update any documentation the change
-  renders inaccurate within the same change. MINOR bump (new principle added; no principle
-  removed or redefined).
+Version change: 1.4.0 → 1.5.0
+Bump rationale: Redefined Principle V (now "Test-Driven Development & Test
+  Synchronization") to mandate test-first development (RED → GREEN → REFACTOR with tests
+  derived from the requirement, not the implementation), to state that coverage is a floor
+  (≥80%) and MUST NOT be gamed, and to add a maintainer-approval gate before any existing
+  test is modified or deleted. MINOR bump (existing principle materially expanded; no
+  principle removed).
 
 Principle history:
   - 1.0.0: I..VI ratified.
@@ -13,19 +15,19 @@ Principle history:
   - 1.2.0: + Development Workflow → Branching & Merge Discipline subsection.
   - 1.3.0: Branching & Merge Discipline → per-user-story branches with sequential numbering.
   - 1.4.0: + VIII. Documentation Synchronization; + doc-sync merge quality gate.
+  - 1.5.0: Principle V expanded to TDD-first + test-edit approval gate + coverage-floor rule.
 
 Added sections:
-  - Core Principles → VIII. Documentation Synchronization
-  - Development Workflow & Requirements Traceability → quality gate bullet for doc sync
+  - Core Principles → V. expanded to "Test-Driven Development & Test Synchronization"
 
 Removed sections: none
 
 Templates requiring updates:
   - .specify/templates/plan-template.md ✅ no change needed (Constitution Check references
-    the constitution generically; new principle is picked up automatically)
+    the constitution generically; the expanded principle is picked up automatically)
   - .specify/templates/spec-template.md ✅ no change needed (no constitution refs)
-  - .specify/templates/tasks-template.md ✅ no change needed (Polish phase already includes
-    "Documentation updates in docs/")
+  - .specify/templates/tasks-template.md ✅ no change needed (task ordering already places
+    test tasks before implementation tasks)
 
 Follow-up TODOs: none
 -->
@@ -78,15 +80,30 @@ NOT be silently swallowed, and error responses MUST NOT leak sensitive detail.
 Rationale: The system integrates external AI APIs and handles user conversation
 data; predictable failure handling and secret hygiene are non-negotiable.
 
-### V. Test Synchronization
+### V. Test-Driven Development & Test Synchronization
 
-Any modification to business logic MUST be accompanied by added or updated Pytest
-cases in the same change. A change that alters behavior without a corresponding
-test update is incomplete and MUST NOT be merged. Tests MUST validate the changed
-logic, not merely assert that code runs.
+Business logic MUST be developed test-first. The failing test that specifies the
+new behavior MUST be written before the implementation that satisfies it (RED →
+GREEN → REFACTOR), and the test MUST be derived from the requirement, NOT from a
+pre-existing implementation. Any modification to business logic MUST be
+accompanied by its tests in the same change; a change that alters behavior without
+a corresponding test is incomplete and MUST NOT be merged. Tests MUST validate the
+changed logic, not merely assert that code runs.
+
+Coverage is a diagnostic, not a goal: the project's minimum (≥80%) is a floor, and
+tests MUST NOT be authored or shaped merely to inflate a coverage number.
+
+Modifying an existing test is a high-trust action. When the author judges that an
+existing test must be changed or deleted to land a change, that judgment MUST be
+surfaced to the maintainer for an explicit decision BEFORE the test is altered.
+Silently editing tests to match new code — or to turn a red bar green — is
+PROHIBITED.
 
 Rationale: Tests are the contract that protects behavior across a collaborative
-PR-and-review process; drift between code and tests erodes that contract.
+PR-and-review process. Writing them after the fact lets them rubber-stamp whatever
+the code happens to do, and quietly tuning them to fit the implementation or to
+chase coverage destroys their value as an independent check — so both the
+test-first ordering and the approval gate on test edits are non-negotiable.
 
 ### VI. Clear Naming & English Documentation
 
@@ -201,4 +218,4 @@ new principle or materially expanded section, PATCH for clarifications and wordi
 fixes. Dependent templates under `.specify/templates/` MUST be reviewed for
 consistency on every amendment.
 
-**Version**: 1.4.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-19
+**Version**: 1.5.0 | **Ratified**: 2026-06-17 | **Last Amended**: 2026-06-19
