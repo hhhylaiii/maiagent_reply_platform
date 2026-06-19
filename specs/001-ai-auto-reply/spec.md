@@ -116,7 +116,7 @@ weights.
 
 ---
 
-### User Story 5 - Full-text search of conversation history (Priority: P5, bonus / deferred)
+### User Story 5 - Full-text search of conversation history (Priority: P5, bonus) ✅ Delivered (issue #16)
 
 Staff search conversation records by keyword to quickly locate specific past
 conversations.
@@ -133,6 +133,12 @@ search, and confirm only matching conversations are returned.
    or reply, **Then** matching conversations are returned ranked by relevance.
 2. **Given** a keyword with no matches, **When** staff search, **Then** an empty result
    set is returned without error.
+3. **Given** Chinese-language conversations, **When** staff search a Chinese keyword,
+   **Then** zhparser segmentation matches inner words (e.g. "延遲" inside "延遲到貨").
+
+**Delivery notes**: Implemented via a `Message.search_vector` (PostgreSQL `tsvector`,
+zhparser `chinese` config) with a GIN index; the admin search matches it with
+`SearchQuery`/`SearchRank` instead of a sequential `ILIKE` scan. See FR-016, OPT-005.
 
 ---
 
@@ -199,8 +205,10 @@ search, and confirm only matching conversations are returned.
 
 - **FR-015** (P4): System SHOULD support configuring multiple AI models/templates per
   scenario with adjustable weights and route reply generation accordingly.
-- **FR-016** (P5): System SHOULD provide keyword full-text search across stored
-  conversation queries and replies for staff.
+- **FR-016** (P5) ✅ *Delivered (issue #16)*: System provides keyword full-text search
+  across stored conversation queries and replies for staff, ranked by relevance and with
+  Chinese word segmentation (zhparser). Backed by a GIN-indexed `tsvector`, not a
+  sequential `ILIKE` scan. *(delivers OPT-005)*
 
 ### Key Entities *(include if feature involves data)*
 
@@ -239,7 +247,8 @@ The following are intentionally deferred and tracked as follow-up work (see also
 optimization backlog below):
 
 - Multi-model routing with adjustable weights (P4 / FR-015).
-- Full-text keyword search across conversation history (P5 / FR-016).
+- ~~Full-text keyword search across conversation history (P5 / FR-016).~~ Delivered
+  (issue #16) — see User Story 5 / FR-016.
 - Real-time push of replies to clients (current iteration uses client polling).
 - Frontend/UI presentation beyond the staff management interface.
 
@@ -259,8 +268,10 @@ implementation plan:
   *Ticket to: Platform/security owner.*
 - **OPT-004 — Observability**: Add structured logging, task metrics, and tracing around
   the async reply flow. *Ticket to: DevOps/observability owner.*
-- **OPT-005 — Full-text search backend**: Evaluate a dedicated search index for OPT/P5
-  rather than naive substring matching. *Ticket to: Data/search owner.*
+- **OPT-005 — Full-text search backend** ✅ *Delivered (issue #16)*: `Message.search_vector`
+  (`tsvector`, zhparser `chinese` config) + GIN index replaces the naive `ILIKE` substring
+  scan; the admin search ranks by relevance and segments Chinese keywords. See FR-016.
+  *Ticket to: Data/search owner.*
 - **OPT-006 — Model-routing policy engine**: Design the weight/routing configuration and
   management UX for P4. *Ticket to: AI platform owner.*
 - **OPT-007 — Conversation retention & archival policy**: Define retention windows and

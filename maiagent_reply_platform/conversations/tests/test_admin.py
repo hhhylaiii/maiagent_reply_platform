@@ -90,6 +90,91 @@ class TestConversationAdmin:
         rows = list(response.context["cl"].queryset)
         assert rows == [target]
 
+    def test_search_by_chinese_message_content(self, admin_client):
+        """A Chinese keyword matches via zhparser segmentation (issue #16)."""
+        target = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=target,
+            role=Role.USER,
+            content="客戶抱怨產品延遲到貨非常不滿",
+        )
+        other = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=other,
+            role=Role.USER,
+            content="今天天氣很好心情愉快",
+        )
+
+        response = admin_client.get(
+            reverse(CHANGELIST_URL),
+            data={"q": "延遲"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        rows = list(response.context["cl"].queryset)
+        assert rows == [target]
+
+    def test_search_by_single_chinese_character(self, admin_client):
+        """A single Chinese character matches via multi-segmentation (A+B)."""
+        target = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=target,
+            role=Role.USER,
+            content="申請退款並查詢進度",
+        )
+        other = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=other,
+            role=Role.USER,
+            content="今天天氣晴朗適合出遊",
+        )
+
+        response = admin_client.get(
+            reverse(CHANGELIST_URL),
+            data={"q": "退"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        rows = list(response.context["cl"].queryset)
+        assert rows == [target]
+
+    def test_search_orders_by_relevance(self, admin_client):
+        """Conversations with stronger keyword matches rank first."""
+        strong = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=strong,
+            content="退款 退款 退款 退款 退款 退款",
+        )
+        weak = ConversationFactory.create()
+        MessageFactory.create(
+            conversation=weak,
+            content="關於退款的單次詢問與其他無關內容",
+        )
+
+        response = admin_client.get(
+            reverse(CHANGELIST_URL),
+            data={"q": "退款"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        rows = list(response.context["cl"].queryset)
+        assert rows == [strong, weak]
+
+    def test_search_term_matches_only_once_per_conversation(self, admin_client):
+        """Multiple matching messages do not duplicate the conversation row."""
+        target = ConversationFactory.create()
+        MessageFactory.create(conversation=target, content="客戶詢問退款")
+        MessageFactory.create(conversation=target, content="再次確認退款進度")
+
+        response = admin_client.get(
+            reverse(CHANGELIST_URL),
+            data={"q": "退款"},
+        )
+
+        assert response.status_code == HTTPStatus.OK
+        rows = list(response.context["cl"].queryset)
+        assert rows == [target]
+
     def test_change_view_shows_inline_messages(self, admin_client):
         """The change view renders the full turn history inline."""
         conversation = ConversationFactory.create(status=Status.COMPLETED)

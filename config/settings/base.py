@@ -48,6 +48,16 @@ LOCALE_PATHS = [str(BASE_DIR / "locale")]
 # https://docs.djangoproject.com/en/dev/ref/settings/#databases
 DATABASES = {"default": env.db("DATABASE_URL")}
 DATABASES["default"]["ATOMIC_REQUESTS"] = True
+# zhparser full-text search recall (issue #16): widen segmentation so short
+# words, 2-character combinations, and every single character become searchable
+# lexemes. These GUCs affect to_tsvector at parse time, so they must hold on
+# *every* connection — indexing (the Message trigger) and querying alike — for
+# the stored vector and the parsed query to segment the same way. Passing them
+# as libpq connection options applies them uniformly regardless of connection
+# timing (app, migrations, and tests all go through Django's connection).
+DATABASES["default"].setdefault("OPTIONS", {})["options"] = (
+    "-c zhparser.multi_short=on -c zhparser.multi_duality=on -c zhparser.multi_zall=on"
+)
 # https://docs.djangoproject.com/en/stable/ref/settings/#std:setting-DEFAULT_AUTO_FIELD
 
 # URLS
@@ -68,6 +78,9 @@ DJANGO_APPS = [
     "django.contrib.staticfiles",
     # "django.contrib.humanize", # Handy template tags
     "django.contrib.admin",
+    # Enables PostgreSQL-only features used by conversation full-text search
+    # (SearchVectorField, GinIndex, CreateExtension); see conversations.models.
+    "django.contrib.postgres",
     "django.forms",
 ]
 THIRD_PARTY_APPS = [
