@@ -24,11 +24,13 @@ Admin 稽核對話與管理場景設定。
 使用者 ◀──輪詢取回（status=completed + 回覆）──── API ◀──回寫──────┘
 ```
 
-對話狀態機：`pending → processing → completed`，失敗則 `pending/processing → failed`（重試 3 次後）。
+對話狀態機：`pending → processing → completed`，失敗則 `pending/processing → failed`
+（可重試錯誤指數退避重試 3 次後，或不可重試錯誤快速失敗）。
 
 ### 主要特性
 
-- **非同步回覆**：提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成，失敗有界重試後落 `failed`。
+- **非同步回覆**：提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成；可重試失敗以全抖動
+  指數退避重試、不可重試錯誤快速失敗，終態落 `failed`（FR-008 / #18）。
 - **彈性資料模型**：`Scenario` + `Conversation` + `Message`（附加式，支援多輪對話）。
 - **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
 - **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
@@ -37,6 +39,8 @@ Admin 稽核對話與管理場景設定。
   權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
   （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
 - **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
+- **可觀測性**：可抽換 metrics seam 發送回覆延遲 / 狀態 / queue 積壓 / 失敗率，並由 beat 任務
+  做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。
 - **自動 API 文件**：drf-spectacular 產生 OpenAPI schema 與 Swagger UI。
 
 ## 技術堆疊
@@ -202,9 +206,9 @@ CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基�
 
 ## 待辦與後續
 
-附加挑戰與優化項目已開立 GitHub Issues #15–#20；其中 #15 流量限制已交付，
-剩餘多模型路由、全文檢索、推播、退避與可觀測性項目於
-[優化待辦治理](docs/governance/backlog.md) 統一管理。
+附加挑戰與優化項目已開立 GitHub Issues #15–#20：流量限制（#15）、全文檢索（#16）、
+多模型路由（#17）、指數退避（#18）與可觀測性（#20）皆已交付，即時推播（#19）待辦；
+詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
 
 ## License
 
