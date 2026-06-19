@@ -7,6 +7,7 @@ import pytest
 from maiagent_reply_platform.conversations import tasks as tasks_mod
 from maiagent_reply_platform.conversations.models import Role
 from maiagent_reply_platform.conversations.models import Status
+from maiagent_reply_platform.conversations.services import metrics
 from maiagent_reply_platform.conversations.services.ai_client import AIServiceError
 from maiagent_reply_platform.conversations.tasks import generate_ai_reply
 from maiagent_reply_platform.conversations.tests.factories import ConversationFactory
@@ -159,6 +160,35 @@ class TestGenerateAIReply:
         conversation.refresh_from_db()
         assert conversation.status == Status.COMPLETED
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
+
+
+class TestMetricsEmission:
+    """Issue #20: each terminal transition emits operational metrics so reply
+    latency and the completed/failed split are observable.
+    """
+
+    def test_completed_reply_emits_latency_and_counter(self):
+        conversation, user_message = _seed()
+        backend = mock.Mock()
+
+        with mock.patch.object(tasks_mod, "get_metrics", return_value=backend):
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        backend.timing.assert_called_once()
+        timing_args = backend.timing.call_args.args
+        assert timing_args[0] == metrics.METRIC_REPLY_LATENCY
+        assert timing_args[1] >= 0  # end-to-end latency in seconds
+        backend.increment.assert_called_once_with(metrics.METRIC_REPLY_COMPLETED)
+
+    def test_failed_reply_emits_failure_counter(self):
+        conversation, user_message = _seed(config={"force_failure": True})
+        backend = mock.Mock()
+
+        with mock.patch.object(tasks_mod, "get_metrics", return_value=backend):
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        backend.increment.assert_called_once_with(metrics.METRIC_REPLY_FAILED)
+        backend.timing.assert_not_called()
 
 
 class TestConcurrencySafety:

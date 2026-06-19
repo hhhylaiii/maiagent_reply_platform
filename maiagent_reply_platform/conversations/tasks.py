@@ -1,14 +1,28 @@
 from __future__ import annotations
 
+import logging
 import random
 import time
 
+from celery import current_app
 from celery import shared_task
+from django.utils import timezone
 
 from .models import Conversation
 from .models import Status
 from .services.ai_client import AIServiceError
+from .services.metrics import METRIC_REPLY_COMPLETED
+from .services.metrics import METRIC_REPLY_FAILED
+from .services.metrics import METRIC_REPLY_LATENCY
+from .services.metrics import METRIC_REPLY_QUEUE_DEPTH
+from .services.metrics import get_metrics
 from .services.reply import generate_reply
+
+logger = logging.getLogger(__name__)
+
+# Celery's default queue name; the queue whose backlog the observability beat
+# task reports (issue #20).
+DEFAULT_QUEUE_NAME = "celery"
 
 # Exponential-backoff bounds for provider retries (issue #18). The first retry
 # waits up to ``RETRY_BASE_DELAY`` seconds and the ceiling doubles each attempt,
@@ -95,8 +109,41 @@ def generate_ai_reply(
             continue
         conversation.status = Status.COMPLETED
         conversation.save(update_fields=["status", "updated_at"])
+        # Observability (issue #20): record end-to-end latency (submission →
+        # completion) and the completed-status counter.
+        metrics_backend = get_metrics()
+        latency_seconds = (timezone.now() - conversation.created_at).total_seconds()
+        metrics_backend.timing(METRIC_REPLY_LATENCY, latency_seconds)
+        metrics_backend.increment(METRIC_REPLY_COMPLETED)
         return
 
     conversation.status = Status.FAILED
     conversation.error_detail = str(last_error)
     conversation.save(update_fields=["status", "error_detail", "updated_at"])
+    get_metrics().increment(METRIC_REPLY_FAILED)
+
+
+def _read_queue_depth() -> int:
+    """Return the number of queued Celery messages on the default queue.
+
+    Reads the broker directly (Redis ``LLEN``); kept as a small seam so the
+    backlog source can be mocked in tests and swapped if the broker changes.
+    """
+    with current_app.connection_for_read() as conn:
+        return conn.default_channel.client.llen(DEFAULT_QUEUE_NAME)
+
+
+@shared_task
+def emit_queue_depth() -> None:
+    """Emit the Celery queue backlog as a gauge (issue #20).
+
+    Intended to run on a beat schedule. Broker inspection is broker-specific and
+    can fail transiently, so any error is logged and swallowed rather than
+    breaking the periodic tick.
+    """
+    try:
+        depth = _read_queue_depth()
+    except Exception:  # noqa: BLE001 - broker errors must not break the beat tick
+        logger.warning("Unable to read Celery queue depth", exc_info=True)
+        return
+    get_metrics().gauge(METRIC_REPLY_QUEUE_DEPTH, depth)
