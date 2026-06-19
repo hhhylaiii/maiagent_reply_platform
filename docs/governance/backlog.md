@@ -1,15 +1,15 @@
 # 優化待辦治理（Optimization Backlog）
 
 > 依考題要求「列出能再優化的項目，並模擬開 Ticket 給同事請求支援」，本文件治理所有
-> 延後項目與優化待辦。每項皆對應 GitHub Issue（單一真實來源），本文件為導覽與優先級總表。
+> 延後項目與優化待辦。已開單項目以 GitHub Issue 為追蹤來源；尚未排程項目另列於 §2。
 
 ---
 
-## 1. 待辦總表
+## 1. 已開單項目總表
 
-| 編號 | 主題 | 類型 | 優先級 | GitHub Issue |
-|------|------|------|--------|--------------|
-| OPT-003 | 提交端點流量限制（rate limiting） | 安全 | **P0** | [#15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15) |
+| 編號 | 主題 | 類型 | 狀態 / 優先級 | GitHub Issue |
+|------|------|------|---------------|--------------|
+| OPT-003 | 提交端點流量限制（rate limiting） | 安全 | ✅ 已交付（FR-017） | [#15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15) |
 | FR-016 / P5 | 對話記錄全文檢索 | 功能（附加挑戰） | P1 | [#16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
 | FR-015 / P4 | 多 AI 模型路由與動態權重 | 功能（附加挑戰） | P1 | [#17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
 | OPT-008 | Celery 重試加指數退避（exponential backoff） | 可靠度 | P2 | [#18](https://github.com/hhhylaiii/maiagent_reply_platform/issues/18) |
@@ -32,7 +32,8 @@
 
 ## 3. 優先級判讀
 
-- **P0（先做）**：安全缺口。流量限制（#15）直接關係到濫用防護，應優先補上。
+- **已交付**：流量限制（#15 / OPT-003 / FR-017）已補上，提交端點具備每分鐘突發 +
+  每小時持續限流，讀取端點另有獨立額度。
 - **P1**：考題的附加挑戰（多模型路由 #17、全文檢索 #16），展示可擴充性價值。
   架構已預留縫：`get_provider(scenario)` 與 `Message.content` 分別為兩者的擴充點。
 - **P2**：可靠度與 UX 改善（退避 #18、推播 #19）。
@@ -56,4 +57,5 @@
 1. 新優化項先記錄於 `spec.md` 的 Optimization Backlog，並於此表登錄。
 2. 排程時開立 GitHub Issue（含類型 / 優先級 / area 標籤、模擬指派同事）。
 3. 動工時依「每項一分支一 PR」紀律處理（見 [governance.md §2](governance.md)）。
-4. 事故 Postmortem 產生的預防行動亦回灌至此 backlog。
+4. 交付後在此表保留 Issue 對照並標示已交付，避免已完成項目被誤讀為待辦。
+5. 事故 Postmortem 產生的預防行動亦回灌至此 backlog。

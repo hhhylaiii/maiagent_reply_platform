@@ -13,8 +13,9 @@ description: "Task list for Gen AI Auto-Reply Platform Backend"
 logic with an 80%+ coverage target. Test tasks are therefore first-class here.
 
 **Organization**: Tasks are grouped by user story (P1 → P2 → P3) so each story is
-independently implementable and testable. Bonus stories P4/P5 and OPT-001..007 are
-out of scope this iteration (see spec.md) and intentionally excluded.
+independently implementable and testable. Bonus stories P4/P5 and remaining OPT backlog
+items are out of scope this iteration (see spec.md) and intentionally excluded; OPT-003
+rate limiting was delivered later as FR-017.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -233,7 +234,9 @@ Task: "Serializers in conversations/api/serializers.py"                         
 ### Out of Scope (this iteration)
 
 - P4 multi-model routing (FR-015) and P5 full-text search (FR-016).
-- OPT-001..007 backlog tickets (push delivery, idempotency, rate limiting, observability, search index, routing engine, retention). The provider seam (T013) and `Scenario.config` keep P4 a non-breaking extension later.
+- Remaining backlog tickets (push delivery, idempotency, observability, search index,
+  routing engine, retention). OPT-003 rate limiting is already delivered as FR-017. The
+  provider seam (T013) and `Scenario.config` keep P4 a non-breaking extension later.
 
 ---
 

@@ -80,7 +80,7 @@ MaiAgent 專注於生成式 AI 平台，應用場景涵蓋客服與知識管理�
 
 ## 6. 開發章程原則（Constitution）
 
-專案遵循內部憲章 v1.2.0（見 `plan.md` § Constitution Check），核心原則：
+專案遵循內部憲章 v1.4.0（見 `plan.md` § Constitution Check），核心原則：
 
 1. **MVP 優先、不過度設計** — 僅保留 AI provider 一個抽象縫（為 P4 鋪路）。
 2. **完整可執行** — 無 stub / TODO；模擬 AI 為完整實作而非佔位。
@@ -89,6 +89,7 @@ MaiAgent 專注於生成式 AI 平台，應用場景涵蓋客服與知識管理�
 5. **測試同步** — 模型 / 任務 / API 測試與邏輯一同產出。
 6. **清楚命名與英文文件** — 程式碼與 docstring 採英文。
 7. **設計與待辦留存** — research / data-model / quickstart 留存，OPT 待辦治理。
+8. **文件同步** — 行為、介面、設定變更須同步更新 specs / docs / README。
 
 ## 7. 假設與限制（Assumptions & Constraints）
 

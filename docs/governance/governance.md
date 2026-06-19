@@ -7,7 +7,7 @@
 
 ## 1. 開發治理原則
 
-專案遵循內部憲章 v1.2.0，所有變更須通過下列關卡（見
+專案遵循內部憲章 v1.4.0，所有變更須通過下列關卡（見
 [`plan.md` § Constitution Check](../../specs/001-ai-auto-reply/plan.md)）：
 
 | 原則 | 落實證據 |
@@ -19,6 +19,7 @@
 | 測試同步 | 模型 / 任務 / API / 併發 / 效能測試齊備 |
 | 清楚命名與英文文件 | 程式碼與 docstring 英文 |
 | 設計與待辦留存 | research / data-model / quickstart + OPT 待辦 |
+| 文件同步 | 介面、設定、行為變更需同步更新 specs / docs / README |
 | 分支與合併紀律 | 每個 User Story 一條短分支 + 一個 PR |
 
 ## 2. 變更管理流程
@@ -30,7 +31,7 @@
 - **規格同步**：範圍 / 需求變更須同步更新 `spec.md` 與
   [charter](../charter/project-charter.md)。
 
-合併歷史可由 `git log` 與 GitHub PR #7–#13 佐證。
+合併歷史可由 `git log` 與 GitHub PR #7–#14、#22、#28 佐證。
 
 ## 3. 安全合規對照
 
@@ -46,10 +47,10 @@
 | 防枚舉 | 對話以 UUID 為主鍵，避免序號式 ID 洩漏資料量 |
 | 不洩漏敏感資料 | `error_detail` 不入 API 回應；失敗細節僅 Admin 可見（FR-014） |
 | 非本人資源隔離 | 他人對話回 404（非 403），避免洩漏存在性 |
-| **流量限制** | ⚠️ **尚未實作** — 提交端點缺 rate limiting，列為 P0 待辦 |
+| **流量限制** | 已實作（FR-017 / OPT-003）：提交端點雙層 per-user 限流，讀取端點獨立額度，超限回 `429` + `Retry-After` |
 
-> 缺口（流量限制）追蹤於 [GitHub #15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15)，
-> 詳見 [backlog.md](backlog.md)。
+> 流量限制已於 [GitHub #15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15)
+> 交付；剩餘優化項見 [backlog.md](backlog.md)。
 
 ## 4. 安全回應協議
 
@@ -96,6 +97,6 @@
 |----------|----------|
 | 需求可追溯 | `spec.md`（FR/SC）↔ 本文件 ↔ 測試 |
 | 設計決策 | `research.md`、`data-model.md` |
-| 變更紀錄 | Git log、GitHub PR #7–#13 |
-| 已知風險 / 待辦 | [backlog.md](backlog.md)、GitHub Issues #15–#20 |
+| 變更紀錄 | Git log、GitHub PR #7–#14、#22、#28 |
+| 已交付 / 待辦 | [backlog.md](backlog.md)、GitHub Issues #15–#20 |
 | 安全實現 | 本文件 §3 |

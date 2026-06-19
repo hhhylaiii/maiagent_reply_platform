@@ -13,6 +13,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 - **US1（P1）** 對話提交與非同步 AI 回覆（含失敗 / 重試）
 - **US2（P2）** 業務人員透過 Django Admin 稽核對話
 - **US3（P3）** 場景設定管理（含單一預設不變式與 `config` 驗證）
+- **OPT-003 / FR-017** 對話提交與讀取端點 per-user 流量限制
 
 附加挑戰（P4 多模型路由、P5 全文檢索）依憲章「MVP 優先」延後，架構已預留擴充縫，
 並開立 GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）。
@@ -34,6 +35,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | FR-012 分頁 | DRF PageNumberPagination（每頁 20） | `tests/test_performance.py` |
 | FR-013 認證 / 授權 | `IsAuthenticated` + 擁有權過濾 + staff 限定 | `tests/api/test_views.py`、`test_scenarios.py` |
 | FR-014 不洩漏 | 序列化器隱藏 `error_detail` | `tests/api/test_views.py` |
+| FR-017 流量限制 | `api/throttling.py` + `ConversationViewSet.get_throttles` | `tests/api/test_throttling.py` |
 
 成功標準（SC-001~006）驗證集中於 `tests/test_performance.py` 與
 `tests/api/test_openapi.py`（OpenAPI 煙霧測試）。
@@ -47,6 +49,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | `tests/test_tasks.py` | 非同步流程：成功路徑、失敗 → 重試 → failed |
 | `tests/api/test_views.py` | 提交 / 列表 / 取回、驗證 400、認證 401/403、擁有權 404 |
 | `tests/api/test_scenarios.py` | 場景 CRUD、staff 限定、`config` 驗證 |
+| `tests/api/test_throttling.py` | 提交 burst / sustained 限流、讀取獨立額度、tier 擴充點 |
 | `tests/test_admin.py` | Admin 列表 / 過濾 / 唯讀 inline / 搜尋去重 |
 | `tests/test_performance.py` | 列表效能 / 分頁（SC-006） |
 | `tests/api/test_openapi.py` | OpenAPI schema 煙霧測試 |
@@ -73,7 +76,8 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | #11 | US2 Admin 稽核 |
 | #12 | US3 場景設定管理 |
 | #13 | 單一預設原子性 + `config` schema 驗證 |
-| （main）| Phase 6 收尾：OpenAPI 煙霧、效能、併發測試、覆蓋率 100% |
+| #14 | Phase 6 收尾：OpenAPI 煙霧、效能、併發測試、覆蓋率 100% |
+| #28 | OPT-003 / FR-017：對話端點 per-user 流量限制 |
 
 完整歷史見 `git log` 與 GitHub PR。
 
@@ -88,12 +92,11 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | 專案文件 | `docs/`（章程 / 產品 / 維運 / 治理 / 完工五類） |
 | 容器 / 部署 | `docker-compose.{local,production,docs}.yml`、`compose/` |
 | CI | `.github/workflows/ci.yml` |
-| 待辦 | GitHub Issues #15–#20 |
+| 已交付 / 待辦 | GitHub Issues #15–#20（#15 已交付，#16–#20 持續治理） |
 
 ## 6. 已知限制與後續
 
 - 回覆採輪詢（即時推播延後，OPT-001 / #19）。
-- 提交端點尚無流量限制（OPT-003 / #15，**P0** 安全待辦）。
 - 外部 AI 為模擬實作（整合邊界可替換）。
 - 可觀測性僅 Flower + 日誌（結構化日誌 / 追蹤待補，OPT-004 / #20）。
 - 資料保留 / 封存政策待定義（OPT-007）。

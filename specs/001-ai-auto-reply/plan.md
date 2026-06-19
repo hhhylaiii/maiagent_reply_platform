@@ -14,11 +14,9 @@ review conversation history through Django Admin. The design isolates the AI cal
 a swappable provider so additional models/routing (bonus P4) can be added later without
 touching the core flow.
 
-Core scope is P1–P3 (FR-001..FR-014). Bonus stories and the optimization backlog
-(OPT-001..007) were initially deferred and recorded for follow-up, per the MVP-First and
-Documented-Backlog principles. Since delivered as follow-up: OPT-003 rate limiting
-(issue #15) and P5 full-text search / OPT-005 (issue #16, zhparser-backed admin search).
-P4 multi-model routing remains deferred.
+Core scope is P1–P3 (FR-001..FR-014). Bonus stories (P4 multi-model routing, P5 full-text
+search) and the optimization backlog (OPT-001..007) are deferred and recorded for
+follow-up, per the MVP-First and Documented-Backlog principles.
 
 ## Technical Context
 
@@ -54,7 +52,7 @@ target 10k+ conversations without list degradation
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Evaluated against constitution v1.2.0:
+Evaluated against constitution v1.4.0:
 
 | Principle | Gate | Status |
 |-----------|------|--------|
@@ -64,7 +62,8 @@ Evaluated against constitution v1.2.0:
 | IV. Robustness & Security | Type hints throughout; no hardcoded secrets; exceptions caught in task with bounded retries; DRF returns proper HTTP codes; UUID PKs avoid enumeration | PASS |
 | V. Test Synchronization | pytest tests planned for models, task flow, and API per FR; tests authored alongside logic | PASS |
 | VI. Clear Naming & English Docs | English names; concise English docstrings on services/tasks/API | PASS |
-| VII. Documented Design & Backlog | research.md, data-model.md, quickstart.md produced; OPT-001..007 backlog maintained in spec | PASS |
+| VII. Documented Design & Backlog | research.md, data-model.md, quickstart.md produced; optimization backlog maintained in spec | PASS |
+| VIII. Documentation Synchronization | FR-017 / OPT-003 behavior reflected across specs, docs, README, and API references | PASS |
 | Branching & Merge Discipline | Work on short-lived `001-ai-auto-reply`; merge to `main` after verification | PASS |
 | Technology & Security Constraints | Async via Celery; env-based settings; pagination on lists; appropriate HTTP status on upstream failure | PASS |
 

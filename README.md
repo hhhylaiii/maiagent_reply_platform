@@ -201,8 +201,9 @@ CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基�
 
 ## 待辦與後續
 
-附加挑戰與優化項目（多模型路由、全文檢索、流量限制、推播、退避、可觀測性）已開立
-GitHub Issues #15–#20 並於 [優化待辦治理](docs/governance/backlog.md) 統一管理。
+附加挑戰與優化項目已開立 GitHub Issues #15–#20；其中 #15 流量限制已交付，
+剩餘多模型路由、全文檢索、推播、退避與可觀測性項目於
+[優化待辦治理](docs/governance/backlog.md) 統一管理。
 
 ## License
 

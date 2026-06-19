@@ -26,6 +26,7 @@ maiagent_reply_platform/conversations/
 │   └── reply.py           # 編排：組 prompt、呼叫 provider、附加 assistant 訊息
 ├── api/
 │   ├── serializers.py     # 讀 / 寫序列化器 + 邊界驗證
+│   ├── throttling.py      # per-user / tier-aware 流量限制（FR-017）
 │   └── views.py           # ConversationViewSet / ScenarioViewSet
 ├── migrations/            # 0001 初始 / 0002 預設場景 / 0003 單一預設約束
 └── tests/                 # models / services / tasks / api / admin / 併發 / 效能 / openapi
@@ -37,6 +38,7 @@ maiagent_reply_platform/conversations/
 |------|------|
 | `api/views.py` | HTTP 邊界、驗證、擁有權過濾、派工 |
 | `api/serializers.py` | 輸入驗證（訊息長度、場景、`config` 結構）、輸出塑形（隱藏 `error_detail`） |
+| `api/throttling.py` | 提交端點 burst / sustained 雙層限流、讀取端點獨立額度、tier 擴充點 |
 | `tasks.py` | 重試 / 失敗政策與狀態轉換（薄、可單元測試） |
 | `services/reply.py` | 編排：建 prompt、呼叫 provider、附加 assistant 訊息 |
 | `services/ai_client.py` | provider 協定與模擬實作；`get_provider` 為 P4 路由縫 |
@@ -111,6 +113,7 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 | 防枚舉 | UUID 主鍵；他人對話回 404 |
 | 不洩漏 | `error_detail` 不入 API 回應 / 日誌（FR-014） |
 | 輸入驗證 | 序列化器邊界驗證訊息長度、場景、`config` 型別 / 大小 |
+| 流量限制 | 提交端點 per-user 雙層限流（burst + sustained），讀取端點獨立額度，支援 env 調整與 tier override（FR-017） |
 | 效能 | 分頁、索引、`select_related` + `prefetch_related` 防 N+1（SC-006） |
 
 ## 8. 可擴充性（Extensibility）
@@ -126,6 +129,5 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 ## 9. 已知限制
 
 - 回覆採輪詢取回（即時推播延後，OPT-001）。
-- 提交端點尚無流量限制（OPT-003，P0）。
 - 外部 AI 為模擬實作（整合邊界已設計為可替換）。
 - 可觀測性僅 Flower + 日誌（結構化日誌 / 追蹤待補，OPT-004）。
