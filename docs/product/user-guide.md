@@ -65,6 +65,9 @@ curl -X POST http://localhost:8000/api/conversations/ \
 
 - `message`：必填，1–4000 字元。空白或過長會回 400。
 - `scenario`：選填的場景 slug。省略時套用系統**預設場景**；指定不存在或停用的場景回 400。
+- **流量限制**：短時間送出過多查詢會回 `429 Too Many Requests`，此時請讀取回應的
+  `Retry-After` 標頭（秒數），等待後再重試；被擋下的請求不會建立對話。預設上限為每分鐘 10 次、
+  每小時 100 次（可由管理者調整，見 [API 參考 §6.1](api-reference.md)）。
 
 ### 2.3 輪詢取回回覆
 

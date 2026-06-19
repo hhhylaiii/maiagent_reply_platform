@@ -76,6 +76,9 @@
 關鍵設定（`base.py`）：
 
 - `REST_FRAMEWORK`：Session + Token 認證、預設 `IsAuthenticated`、PageNumberPagination（每頁 20）。
+- `CONVERSATION_THROTTLES`：每使用者限流額度，依 scope（提交 burst / 提交 sustained / 讀取）
+  再依 tier（`default` / `premium`）分層，每個值皆可由 `DRF_THROTTLE_*` 環境變數覆寫。
+  限流類別實作於 `conversations/api/throttling.py`，依使用者 tier 於每次請求動態解析速率。
 - `CELERY_BROKER_URL` / `CELERY_RESULT_BACKEND` 取自 `REDIS_URL`；`CELERY_TASK_TIME_LIMIT=300s`、
   `CELERY_TASK_SOFT_TIME_LIMIT=60s`。
 - `SPECTACULAR_SETTINGS`：API 標題 / 版本，schema 服務限 `IsAdminUser`。

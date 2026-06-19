@@ -32,6 +32,8 @@ Client                API (DRF)                  Celery worker            DB
 ```
 
 - **`api/views.py`** — HTTP boundary, validation, ownership filtering, enqueue.
+- **`api/throttling.py`** — per-user, tier-aware throttles: submit endpoints carry a
+  per-minute burst + per-hour sustained cap, reads a separate looser cap (FR-017).
 - **`tasks.py`** — `generate_ai_reply`; owns retry/failure policy and status transitions.
 - **`services/reply.py`** — orchestration the task delegates to (build prompt, call
   provider, persist assistant message). Keeps the task thin and unit-testable.
@@ -102,3 +104,7 @@ validation 400s, auth 401/403, ownership 404).
 | GET | `/api/scenarios/` | List scenarios | user |
 | POST | `/api/scenarios/` | Create scenario (FR-011) | staff |
 | GET/PATCH | `/api/scenarios/{slug}/` | View / update settings (FR-011) | view: user, edit: staff |
+
+> Conversation submit/read endpoints are rate-limited per user (FR-017); over-limit
+> requests get `429` + `Retry-After` and create no conversation / enqueue no task. Caps are
+> env-tunable via `DRF_THROTTLE_*` — see [api-reference.md §6.1](../../docs/product/api-reference.md).

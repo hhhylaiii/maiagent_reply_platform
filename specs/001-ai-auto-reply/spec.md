@@ -188,6 +188,12 @@ search, and confirm only matching conversations are returned.
   authenticated callers, and restrict scenario management to authorized staff.
 - **FR-014**: System MUST NOT expose internal error detail or secrets in API responses
   or logs returned to clients.
+- **FR-017**: System MUST rate-limit the query-submission endpoints per user, since each
+  submission enqueues a paid external AI call. Submit endpoints enforce a per-minute
+  burst cap and a per-hour sustained cap; read endpoints use a separate, looser cap.
+  Over-limit requests MUST return `429` with a `Retry-After` header and MUST NOT create a
+  conversation or enqueue a reply. All caps MUST be configurable via environment variables
+  and MUST support per-tier overrides (extension point for paid plans). *(delivers OPT-003)*
 
 *Deferred (bonus) requirements — planned after P1–P3:*
 
@@ -247,8 +253,10 @@ implementation plan:
   websockets so clients receive replies without polling. *Ticket to: Backend/API owner.*
 - **OPT-002 — Idempotency on submission**: Add an idempotency key so retried submissions
   do not create duplicate conversations. *Ticket to: API owner.*
-- **OPT-003 — Rate limiting & abuse protection**: Add per-user rate limits on the
-  submission endpoint. *Ticket to: Platform/security owner.*
+- **OPT-003 — Rate limiting & abuse protection** ✅ *Delivered (issue #15)*: Per-user
+  two-layer throttling (per-minute burst + per-hour sustained) on the submission
+  endpoints, with a looser read scope and tier-aware, env-configurable caps. See FR-017.
+  *Ticket to: Platform/security owner.*
 - **OPT-004 — Observability**: Add structured logging, task metrics, and tracing around
   the async reply flow. *Ticket to: DevOps/observability owner.*
 - **OPT-005 — Full-text search backend**: Evaluate a dedicated search index for OPT/P5

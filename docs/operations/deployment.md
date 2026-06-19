@@ -111,7 +111,15 @@ docker compose -f docker-compose.production.yml run --rm django python manage.py
 | `REDIS_URL` | Celery broker / result backend |
 | `CELERY_BROKER_URL` | 預設取自 `REDIS_URL` |
 | `DJANGO_SECURE_SSL_REDIRECT` 等 | 安全標頭 / HTTPS 強制 |
+| `DRF_THROTTLE_SUBMIT_BURST` | 提交端點每分鐘突發上限（預設 `10/min`） |
+| `DRF_THROTTLE_SUBMIT_SUSTAINED` | 提交端點每小時持續上限（預設 `100/hour`） |
+| `DRF_THROTTLE_READ` | 讀取端點額度（預設 `120/min`） |
+| `DRF_THROTTLE_*_PREMIUM` | 對應 scope 的 `premium` 分級額度（付費方案擴充點） |
 
+> 流量限制為選填；未設定時採程式內預設值（見 [api-reference.md §6.1](../product/api-reference.md)）。
+> 調整後需重啟 web 程序生效。限流計數存於 Django cache：正式環境為 Redis（`production.py`），
+> 多 gunicorn worker 間共用計數、額度準確；本地 / 測試為 per-process LocMemCache。
+>
 > 正式環境多份 `.env` 合併由 `merge_production_dotenvs_in_dotenv.py` 處理。
 > 機密一律以環境變數注入，**嚴禁**硬編碼於程式碼（見 [governance/governance.md](../governance/governance.md)）。
 
