@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from django.contrib.postgres.search import SearchQuery
 from django.db import IntegrityError
 from django.db import transaction
 
@@ -14,6 +15,11 @@ from maiagent_reply_platform.conversations.tests.factories import MessageFactory
 from maiagent_reply_platform.conversations.tests.factories import ScenarioFactory
 
 pytestmark = pytest.mark.django_db
+
+
+def _chinese_query(term: str) -> SearchQuery:
+    """A zhparser-parsed query, matching how the search_vector is built."""
+    return SearchQuery(term, config="chinese", search_type="websearch")
 
 
 class TestScenario:
@@ -101,3 +107,53 @@ class TestMessage:
         ordered = list(Message.objects.filter(conversation=conversation))
         assert ordered[0] == first
         assert ordered[1] == second
+
+
+class TestMessageSearchVector:
+    """The search_vector column is maintained by a database trigger (issue #16)."""
+
+    def test_search_vector_populated_on_create(self):
+        """Creating a message fills search_vector via the BEFORE INSERT trigger."""
+        message = MessageFactory(content="客戶詢問退款流程")
+
+        message.refresh_from_db()
+        assert message.search_vector is not None
+
+    def test_chinese_keyword_is_segmented_and_matched(self):
+        """zhparser segments Chinese so an inner keyword still matches."""
+        target = MessageFactory(content="客戶抱怨產品延遲到貨非常不滿")
+        MessageFactory(content="今天天氣很好心情愉快")
+
+        matched = Message.objects.filter(search_vector=_chinese_query("延遲"))
+
+        assert list(matched) == [target]
+
+    def test_single_character_keyword_matches(self):
+        """Multi-segmentation (A+B) makes single Chinese characters searchable.
+
+        zhparser.multi_zall emits every character as its own lexeme and the
+        widened POS mapping indexes it, so a single character such as 延 — which
+        the default config dropped — now matches.
+        """
+        target = MessageFactory(content="包裹延遲到貨")
+        MessageFactory(content="今天天氣晴朗")
+
+        matched = Message.objects.filter(search_vector=_chinese_query("延"))
+
+        assert list(matched) == [target]
+
+    def test_search_vector_updates_when_content_changes(self):
+        """Editing content refreshes the vector (UPDATE OF content trigger)."""
+        message = MessageFactory(content="關於發票的問題")
+
+        message.content = "關於物流的問題"
+        message.save()
+
+        assert not Message.objects.filter(
+            pk=message.pk,
+            search_vector=_chinese_query("發票"),
+        ).exists()
+        assert Message.objects.filter(
+            pk=message.pk,
+            search_vector=_chinese_query("物流"),
+        ).exists()
