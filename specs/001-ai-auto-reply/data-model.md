@@ -74,6 +74,7 @@ A single turn within a conversation.
 | `conversation` | FK → `Conversation`, on_delete=CASCADE, related_name="messages" | required |
 | `role` | CharField(choices=Role) | `USER` or `ASSISTANT` |
 | `content` | TextField | required; non-empty for USER (validated at API boundary) |
+| `metadata` | JSONField, default=dict, blank | routing provenance; assistant turns record `{"model_name": ...}` — the provider scenario routing actually selected (issue #17) |
 | `search_vector` | SearchVectorField (null, editable=False) | full-text vector over `content`; maintained by a DB trigger using the `chinese` (zhparser) config (issue #16) |
 | `created_at` | DateTimeField(auto_now_add) | |
 
@@ -114,11 +115,19 @@ User (AUTH_USER_MODEL) 1───* Conversation *───1 Scenario
   active scenario, else HTTP 400. If omitted, the default scenario is used.
 - Unknown conversation id on retrieval → HTTP 404 (edge case), never 500.
 - Scenario writes restricted to staff → HTTP 403 for non-staff (FR-013).
+- `config.routing` (optional, issue #17), when present, must be an object with a recognized
+  `strategy` (`default` / `weighted` / `fallback`) and a non-empty `providers` list of
+  `{name, weight}` objects (non-empty string name; non-negative integer weight); malformed
+  routing → HTTP 400 so it never reaches `get_provider` at reply time.
 
 ## Notes on Extensibility (for backlog, not built now)
 
-- P4 multi-model routing: extend `Scenario.config` with a `routing` block (model weights)
-  consumed by `get_provider`; no schema migration of core tables required.
+- ~~P4 multi-model routing: extend `Scenario.config` with a `routing` block (model
+  weights) consumed by `get_provider`~~ **DONE (issue #17)**: `get_provider` resolves a
+  provider per scenario via `default`/`weighted`/`fallback` strategies over a
+  `name → class` registry; weights are read from `config` on every call (live, no
+  redeploy); each assistant `Message.metadata` records the model actually used. See
+  `conversations/services/ai_client.py` and `migrations/0005`.
 - ~~P5 full-text search: add a search index over `Message.content`~~ **DONE (issue #16,
   OPT-005)**: `Message.search_vector` (zhparser `chinese` config) + GIN index backs the
   admin conversation search with relevance ranking. See `migrations/0004` and
