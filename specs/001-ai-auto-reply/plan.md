@@ -14,9 +14,11 @@ review conversation history through Django Admin. The design isolates the AI cal
 a swappable provider so additional models/routing (bonus P4) can be added later without
 touching the core flow.
 
-Core scope is P1–P3 (FR-001..FR-014). Bonus stories (P4 multi-model routing, P5 full-text
-search) and the optimization backlog (OPT-001..007) are deferred and recorded for
-follow-up, per the MVP-First and Documented-Backlog principles.
+Core scope is P1–P3 (FR-001..FR-014). Bonus stories and the optimization backlog
+(OPT-001..007) were initially deferred and recorded for follow-up, per the MVP-First and
+Documented-Backlog principles. Since delivered as follow-up: OPT-003 rate limiting
+(issue #15) and P5 full-text search / OPT-005 (issue #16, zhparser-backed admin search).
+P4 multi-model routing remains deferred.
 
 ## Technical Context
 

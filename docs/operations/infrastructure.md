@@ -44,7 +44,7 @@
 | 非同步任務 | Celery 5.6.3 worker | 模擬 AI 生成、回寫對話 |
 | 排程 | Celery beat（DatabaseScheduler） | 週期任務（django-celery-beat） |
 | Broker / Result | Redis 8 | 任務佇列與結果後端 |
-| 資料庫 | PostgreSQL 18（psycopg 3） | 應用資料 |
+| 資料庫 | PostgreSQL 18（psycopg 3）＋ zhparser 中文全文檢索擴充 | 應用資料、對話全文檢索（issue #16） |
 | 反向代理 / TLS | Traefik（正式） | 入口、ACME 憑證 |
 | 靜態 / 媒體 | Nginx（正式） | 媒體檔服務 |
 | 監控 | Flower（:5555） | Celery 任務 / worker 可見性 |
@@ -100,6 +100,17 @@ auth-token、OpenAPI schema 與 Swagger UI。新功能 app 對齊既有 `users` 
 
 > 開發容器的 virtualenv 置於 `/venv`（Dockerfile 設定），位於 bind mount 之外，
 > 避免 stale anonymous volume 造成 psycopg 啟動問題。
+
+> **自訂 PostgreSQL image（issue #16）**：`compose/production/postgres/Dockerfile` 在
+> `postgres:18` 上編譯安裝 SCWS 1.2.3 + zhparser v2.3，提供中文斷詞全文檢索。本地與
+> 正式皆使用此 image；build 時間因編譯而較長（build 階段安裝的 build deps 會於同層
+> purge 以保持 runtime image 精簡）。`migrations/0004` 以 `CREATE EXTENSION zhparser`
+> 啟用，並建立 `chinese` text search configuration。
+>
+> **斷詞 recall 設定**：`zhparser.multi_short/multi_duality/multi_zall` GUC 以 libpq
+> 連線參數設定（`settings.DATABASES["default"]["OPTIONS"]["options"]`），讓索引（trigger）
+> 與查詢用同一套斷詞、且不受連線時序影響。若改變 DB 存取路徑（如直連、其他 client），
+> 須確保這些 GUC 同樣生效，否則索引與查詢斷詞不一致會導致命中率異常。
 
 ## 7. 擴展性（Scalability）
 

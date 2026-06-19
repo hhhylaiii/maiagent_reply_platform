@@ -74,16 +74,26 @@ A single turn within a conversation.
 | `conversation` | FK → `Conversation`, on_delete=CASCADE, related_name="messages" | required |
 | `role` | CharField(choices=Role) | `USER` or `ASSISTANT` |
 | `content` | TextField | required; non-empty for USER (validated at API boundary) |
+| `search_vector` | SearchVectorField (null, editable=False) | full-text vector over `content`; maintained by a DB trigger using the `chinese` (zhparser) config (issue #16) |
 | `created_at` | DateTimeField(auto_now_add) | |
 
 **Role choices** (`TextChoices`): `USER`, `ASSISTANT`.
 
-**Indexes**: `(conversation, created_at)`. Default ordering: `created_at` (chronological).
+**Indexes**: `(conversation, created_at)`, GIN on `search_vector`
+(`message_search_vector_gin`). Default ordering: `created_at` (chronological).
 
 **Rules**:
 - A submission creates one `USER` message; the Celery task appends one `ASSISTANT`
   message on success.
 - `__str__` returns `f"{role}: {truncated content}"`.
+- `search_vector` is never written from Python; a `BEFORE INSERT OR UPDATE OF content`
+  trigger recomputes `to_tsvector('chinese', content)`. A generated column is not used
+  because `to_tsvector(regconfig, text)` is STABLE, not IMMUTABLE.
+- The `chinese` configuration is tuned for **recall**: it maps every zhparser token type
+  except punctuation, and the `zhparser.multi_short/multi_duality/multi_zall` GUCs (set as
+  libpq connection options in settings — see `DATABASES["default"]["OPTIONS"]`) make short
+  words, 2-character combinations, and single characters searchable. These GUCs must hold
+  on every connection so indexing and querying segment identically.
 
 ## Relationships
 
@@ -109,5 +119,7 @@ User (AUTH_USER_MODEL) 1───* Conversation *───1 Scenario
 
 - P4 multi-model routing: extend `Scenario.config` with a `routing` block (model weights)
   consumed by `get_provider`; no schema migration of core tables required.
-- P5 full-text search: add a search index over `Message.content` (e.g. PostgreSQL
-  `SearchVector`); `Message` already isolates searchable text. Tracked as OPT-005.
+- ~~P5 full-text search: add a search index over `Message.content`~~ **DONE (issue #16,
+  OPT-005)**: `Message.search_vector` (zhparser `chinese` config) + GIN index backs the
+  admin conversation search with relevance ranking. See `migrations/0004` and
+  `conversations/admin.py`.

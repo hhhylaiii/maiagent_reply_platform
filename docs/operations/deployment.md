@@ -63,15 +63,20 @@ P1 流程需要一個 `is_default=True` 的場景。資料遷移
 ## 4. 正式部署
 
 ```bash
-# 1. 建置映像
+# 1. 建置映像（postgres image 會編譯 SCWS + zhparser 中文全文檢索擴充，首次較久）
 docker compose -f docker-compose.production.yml build
 
 # 2. 啟動堆疊
 docker compose -f docker-compose.production.yml up -d
 
-# 3. 遷移（首次與每次 schema 變更）
+# 3. 遷移（首次與每次 schema 變更；migration 0004 會 CREATE EXTENSION zhparser）
 docker compose -f docker-compose.production.yml run --rm django python manage.py migrate
 ```
+
+> **zhparser 中文全文檢索（issue #16）**：對話管理介面的關鍵字搜尋改用 GIN 索引的
+> `tsvector`（zhparser `chinese` 設定），需自訂的 postgres image。若改用受託管的
+> PostgreSQL（無法自行安裝擴充），需另行評估 `pg_bigm` 或 `simple` config + `pg_trgm`
+> 的替代方案。`migrations/0004` 套用時須以具 `CREATE EXTENSION` 權限的角色執行。
 
 正式堆疊服務：`django`（gunicorn）、`postgres`、`redis`、`celeryworker`、
 `celerybeat`、`flower`、`traefik`（TLS / 反向代理）、`nginx`（媒體靜態檔）。
