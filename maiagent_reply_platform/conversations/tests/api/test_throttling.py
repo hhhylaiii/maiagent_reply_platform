@@ -7,7 +7,6 @@ from django.conf import settings as dj_settings
 from django.core.cache import cache
 from rest_framework import status
 from rest_framework.test import APIClient
-from rest_framework.throttling import SimpleRateThrottle
 
 from maiagent_reply_platform.conversations.models import Conversation
 from maiagent_reply_platform.conversations.models import Scenario
@@ -16,6 +15,27 @@ pytestmark = pytest.mark.django_db
 
 LIST_URL = "/api/conversations/"
 
+# A rate high enough that a layer never trips in a given test, so each test can
+# isolate the one cap it is exercising.
+UNLIMITED = "10000/min"
+
+
+def _throttles(
+    *,
+    burst: str = UNLIMITED,
+    sustained: str = UNLIMITED,
+    read: str = UNLIMITED,
+    premium_burst: str | None = None,
+) -> dict:
+    burst_tiers = {"default": burst}
+    if premium_burst is not None:
+        burst_tiers["premium"] = premium_burst
+    return {
+        "conversation_submit_burst": burst_tiers,
+        "conversation_submit_sustained": {"default": sustained},
+        "conversation_read": {"default": read},
+    }
+
 
 @pytest.fixture(autouse=True)
 def _clear_throttle_cache():
@@ -23,27 +43,6 @@ def _clear_throttle_cache():
     cache.clear()
     yield
     cache.clear()
-
-
-@pytest.fixture
-def set_throttle_rates(monkeypatch):
-    """Force the scoped throttle rates for a test.
-
-    ``override_settings(REST_FRAMEWORK=...)`` is unreliable here because DRF binds
-    ``SimpleRateThrottle.THROTTLE_RATES`` as a class attribute at import time, so a
-    settings reload does not update the effective rate. Patching the class attribute
-    directly is deterministic, and ``monkeypatch`` restores it after the test.
-    """
-
-    def _set(*, submit: str = "2/min", read: str = "120/min") -> None:
-        monkeypatch.setattr(
-            SimpleRateThrottle,
-            "THROTTLE_RATES",
-            {"conversation_submit": submit, "conversation_read": read},
-        )
-        cache.clear()
-
-    return _set
 
 
 @pytest.fixture
@@ -59,13 +58,13 @@ def default_scenario():
 
 
 class TestSubmitThrottling:
-    def test_returns_429_once_submit_rate_is_exceeded(
+    def test_burst_cap_returns_429_with_retry_after(
         self,
         client,
         default_scenario,
-        set_throttle_rates,
+        settings,
     ):
-        set_throttle_rates(submit="2/min")
+        settings.CONVERSATION_THROTTLES = _throttles(burst="2/min")
 
         first = client.post(LIST_URL, {"message": "1"}, format="json")
         second = client.post(LIST_URL, {"message": "2"}, format="json")
@@ -77,13 +76,28 @@ class TestSubmitThrottling:
         # 429 must tell the client when to retry.
         assert "Retry-After" in third.headers
 
+    def test_sustained_cap_trips_independently_of_burst(
+        self,
+        client,
+        default_scenario,
+        settings,
+    ):
+        # Burst is wide open; only the per-hour sustained cap should bite.
+        settings.CONVERSATION_THROTTLES = _throttles(sustained="2/hour")
+
+        client.post(LIST_URL, {"message": "1"}, format="json")
+        client.post(LIST_URL, {"message": "2"}, format="json")
+        third = client.post(LIST_URL, {"message": "3"}, format="json")
+
+        assert third.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+
     def test_throttled_request_creates_no_conversation_and_enqueues_no_task(
         self,
         client,
         default_scenario,
-        set_throttle_rates,
+        settings,
     ):
-        set_throttle_rates(submit="1/min")
+        settings.CONVERSATION_THROTTLES = _throttles(burst="1/min")
 
         client.post(LIST_URL, {"message": "first"}, format="json")
         count_before = Conversation.objects.count()
@@ -101,17 +115,17 @@ class TestSubmitThrottling:
         self,
         client,
         default_scenario,
-        set_throttle_rates,
+        settings,
     ):
-        # A generous limit lets the initial conversation be created cleanly.
-        set_throttle_rates(submit="100/min")
+        # Create the conversation under a generous cap first.
+        settings.CONVERSATION_THROTTLES = _throttles(burst="100/min")
         created = client.post(LIST_URL, {"message": "hi"}, format="json")
         conversation_id = created.json()["id"]
         messages_url = f"{LIST_URL}{conversation_id}/messages/"
 
-        # Tighten to a single submit, then exhaust it on the create path so the
-        # follow-up message (same scope) is rejected.
-        set_throttle_rates(submit="1/min")
+        # Tighten the burst cap, exhaust it on the create path, then the follow-up
+        # message (same submit scope) is rejected.
+        settings.CONVERSATION_THROTTLES = _throttles(burst="1/min")
         client.post(LIST_URL, {"message": "another"}, format="json")
         follow_up = client.post(messages_url, {"content": "more"}, format="json")
 
@@ -123,9 +137,9 @@ class TestReadThrottling:
         self,
         client,
         default_scenario,
-        set_throttle_rates,
+        settings,
     ):
-        set_throttle_rates(submit="1/min", read="120/min")
+        settings.CONVERSATION_THROTTLES = _throttles(burst="1/min", read="120/min")
 
         client.post(LIST_URL, {"message": "fill the submit bucket"}, format="json")
         # The submit bucket is now exhausted, but reads have their own scope.
@@ -134,8 +148,31 @@ class TestReadThrottling:
         assert listing.status_code == status.HTTP_200_OK
 
 
+class TestTieredThrottling:
+    def test_premium_tier_gets_a_higher_limit(
+        self,
+        client,
+        user,
+        default_scenario,
+        settings,
+    ):
+        # Default users get 1/min; premium users get 5/min.
+        config = _throttles(burst="1/min", premium_burst="5/min")
+        settings.CONVERSATION_THROTTLES = config
+        # The tier seam reads ``throttle_tier`` off the authenticated user.
+        user.throttle_tier = "premium"
+
+        first = client.post(LIST_URL, {"message": "1"}, format="json")
+        second = client.post(LIST_URL, {"message": "2"}, format="json")
+
+        # A default user would already be blocked on the second request.
+        assert first.status_code == status.HTTP_201_CREATED
+        assert second.status_code == status.HTTP_201_CREATED
+
+
 class TestThrottleConfiguration:
     def test_default_rates_are_present(self):
-        rates = dj_settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
-        assert rates["conversation_submit"] == "30/min"
-        assert rates["conversation_read"] == "120/min"
+        throttles = dj_settings.CONVERSATION_THROTTLES
+        assert throttles["conversation_submit_burst"]["default"] == "10/min"
+        assert throttles["conversation_submit_sustained"]["default"] == "100/hour"
+        assert throttles["conversation_read"]["default"] == "120/min"

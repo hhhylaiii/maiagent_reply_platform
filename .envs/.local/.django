@@ -8,10 +8,15 @@ REDIS_URL=redis://redis:6379/0
 
 # API rate limiting (DRF throttling)
 # ------------------------------------------------------------------------------
-# Submit endpoints each enqueue a paid external AI call; reads do not. Tune the
-# per-user rates here (DRF format "<number>/<period>", e.g. 30/min, 1000/hour).
-# DRF_THROTTLE_CONVERSATION_SUBMIT=30/min
-# DRF_THROTTLE_CONVERSATION_READ=120/min
+# Submit endpoints each enqueue a paid external AI call, so they have a per-minute
+# burst cap and a per-hour sustained cap; reads are looser. The *_PREMIUM vars set
+# the paid-tier limits. Format is "<number>/<period>" (e.g. 10/min, 100/hour).
+# DRF_THROTTLE_SUBMIT_BURST=10/min
+# DRF_THROTTLE_SUBMIT_SUSTAINED=100/hour
+# DRF_THROTTLE_READ=120/min
+# DRF_THROTTLE_SUBMIT_BURST_PREMIUM=30/min
+# DRF_THROTTLE_SUBMIT_SUSTAINED_PREMIUM=500/hour
+# DRF_THROTTLE_READ_PREMIUM=240/min
 
 # Celery
 # ------------------------------------------------------------------------------
