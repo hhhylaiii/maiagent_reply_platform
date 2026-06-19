@@ -28,8 +28,10 @@ class MessageInline(admin.TabularInline):
     model = Message
     extra = 0
     can_delete = False
-    fields = ("role", "content", "created_at")
-    readonly_fields = ("role", "content", "created_at")
+    # ``metadata`` surfaces the routed model per assistant turn (issue #17) so
+    # staff can audit which model produced each reply.
+    fields = ("role", "content", "metadata", "created_at")
+    readonly_fields = ("role", "content", "metadata", "created_at")
     ordering = ("created_at",)
 
     def has_add_permission(self, request, obj=None) -> bool:
