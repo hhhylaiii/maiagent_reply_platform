@@ -17,6 +17,7 @@
 | 內容型別 | `application/json` |
 | 分頁 | PageNumberPagination，每頁 20 筆（`conversations` 列表） |
 | 對話主鍵 | UUID（防枚舉）；場景主鍵 | slug |
+| 流量限制 | 每使用者；提交端點雙層（每分鐘突發 + 每小時持續），讀取端點獨立額度。超限回 `429` + `Retry-After`（見 §6.1） |
 
 取得 Token：`POST /api/auth-token/`，body `{ "username", "password" }`。
 
@@ -51,6 +52,7 @@
 - `201 Created` — 回傳對話物件（`status="pending"`，含建立的 user 訊息）。
 - `400 Bad Request` — `message` 為空 / 過長，或 `scenario` 不存在 / 已停用。
 - `401 Unauthorized` — 未認證。
+- `429 Too Many Requests` — 超過提交流量限制（每分鐘突發或每小時持續）。**不會建立對話、不派生成任務**；回應帶 `Retry-After`（見 §6.1）。
 - `503 Service Unavailable` — 未指定場景且系統無啟用中預設場景（伺服器設定問題，非客戶端錯誤）。
 
 > 設計註記：外部 AI 呼叫發生在背景任務，故提交端點本身不會因上游失敗回 5xx；
@@ -75,6 +77,7 @@
 
 - `200 OK` — 對話物件（見 §3.5）。
 - `404 Not Found` — ID 不存在，或屬於他人（以 404 而非 403，避免洩漏存在性）。
+- `429 Too Many Requests` — 超過讀取流量限制（與提交額度分開計算）；回應帶 `Retry-After`。
 
 ### 3.4 `POST /api/conversations/{id}/messages/` — 追加查詢
 
@@ -85,6 +88,7 @@
 | `content` | string | 是 | 1–4000 字元 |
 
 成功後對話 `status` 重置為 `pending` 並重新觸發生成。回傳 `201` + 對話物件。
+此端點與 §3.1 共用同一組提交流量額度；超限同樣回 `429`（不建立訊息、不派生成任務）。
 
 ### 3.5 Conversation 物件結構
 
@@ -169,6 +173,7 @@
 | 401 | 未提供有效認證 |
 | 403 | 已認證但無權限（非 staff 寫入場景） |
 | 404 | 對話不存在或非本人擁有 |
+| 429 | 超過流量限制（提交雙層 / 讀取額度）；帶 `Retry-After` 標頭 |
 | 503 | 無預設場景可套用（伺服器設定問題） |
 
 DRF 標準錯誤格式為 `{ "detail": "…" }` 或欄位層級的 `{ "field": ["…"] }`；
@@ -183,6 +188,27 @@ DRF 標準錯誤格式為 `{ "detail": "…" }` 或欄位層級的 `{ "field": [
   避免 N+1；`Conversation(user, created_at)`、`Conversation(status)`、
   `Message(conversation, created_at)` 皆建索引；列表分頁（支撐 SC-006 的 1 萬筆）。
 - **非阻塞**：提交僅落地 + 派工，回覆由背景任務生成（SC-001 < 1 秒）。
+- **流量限制**：每使用者限流，保護外部 AI 成本與 Celery queue（FR-017，見 §6.1）。
+
+### 6.1 流量限制（Rate Limiting）
+
+每次提交都會派一個呼叫外部生成式 AI 的背景任務（即金錢成本），故提交端點採**雙層**限流；
+讀取端點成本低，使用獨立且較寬鬆的額度。**限流計算的是「送出次數」**，提交後立即回 `pending`、
+生成在背景非同步進行，故單次生成耗時不佔額度。
+
+| Scope | 套用端點 | 預設額度 | 環境變數 |
+|-------|----------|----------|----------|
+| `conversation_submit_burst` | `POST /conversations/`、`POST /conversations/{id}/messages/` | `10/min` | `DRF_THROTTLE_SUBMIT_BURST` |
+| `conversation_submit_sustained` | 同上 | `100/hour` | `DRF_THROTTLE_SUBMIT_SUSTAINED` |
+| `conversation_read` | `GET /conversations/`、`GET /conversations/{id}/` | `120/min` | `DRF_THROTTLE_READ` |
+
+- 提交端點同時受 burst 與 sustained 兩層約束，**任一層超限即回 `429`**，`Retry-After`
+  取兩者較大的等待秒數。
+- 超限請求在進入 view 邏輯前即被攔截，**不會建立 `Conversation`、不派 Celery 任務**。
+- **分級（tier）**：每個 scope 可設定 `default` 與 `premium` 兩級額度（`*_PREMIUM` 環境變數，
+  如 `DRF_THROTTLE_SUBMIT_BURST_PREMIUM=30/min`）。額度依使用者 tier 於每次請求動態解析；
+  目前所有使用者皆為 `default`，未來在 user 模型上提供 `throttle_tier` 屬性即可啟用付費分級，
+  毋須改動限流程式。
 
 > 與資料模型對應的完整欄位定義見
 > [`specs/001-ai-auto-reply/data-model.md`](../../specs/001-ai-auto-reply/data-model.md)。

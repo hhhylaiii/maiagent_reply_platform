@@ -342,6 +342,26 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
 }
 
+# Per-user API throttle rates, keyed by scope then tier (see
+# conversations/api/throttling.py). Submit endpoints each enqueue a paid external
+# AI call, so they carry both a per-minute burst cap and a per-hour sustained cap;
+# reads get a looser single cap. The "premium" tier is an extension point for paid
+# plans. Every rate is env-overridable so ops can tune limits without a code change.
+CONVERSATION_THROTTLES = {
+    "conversation_submit_burst": {
+        "default": env("DRF_THROTTLE_SUBMIT_BURST", default="10/min"),
+        "premium": env("DRF_THROTTLE_SUBMIT_BURST_PREMIUM", default="30/min"),
+    },
+    "conversation_submit_sustained": {
+        "default": env("DRF_THROTTLE_SUBMIT_SUSTAINED", default="100/hour"),
+        "premium": env("DRF_THROTTLE_SUBMIT_SUSTAINED_PREMIUM", default="500/hour"),
+    },
+    "conversation_read": {
+        "default": env("DRF_THROTTLE_READ", default="120/min"),
+        "premium": env("DRF_THROTTLE_READ_PREMIUM", default="240/min"),
+    },
+}
+
 # django-cors-headers - https://github.com/adamchainz/django-cors-headers#setup
 CORS_URLS_REGEX = r"^/api/.*$"
 

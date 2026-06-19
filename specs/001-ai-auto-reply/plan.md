@@ -106,6 +106,7 @@ maiagent_reply_platform/
     ├── api/
     │   ├── __init__.py
     │   ├── serializers.py       # ScenarioSerializer, ConversationSerializer, MessageSerializer
+    │   ├── throttling.py        # tier-aware per-user submit/read throttles (FR-017)
     │   └── views.py             # ConversationViewSet, ScenarioViewSet
     ├── migrations/
     │   └── __init__.py
@@ -116,10 +117,11 @@ maiagent_reply_platform/
         ├── test_tasks.py        # async flow incl. failure/retry
         └── api/
             ├── __init__.py
-            └── test_views.py    # submit / list / retrieve / scenario mgmt + auth
+            ├── test_views.py    # submit / list / retrieve / scenario mgmt + auth
+            └── test_throttling.py  # burst/sustained caps, 429 side-effects, tiers
 
 config/
-├── settings/base.py             # add "maiagent_reply_platform.conversations" to LOCAL_APPS
+├── settings/base.py             # LOCAL_APPS + CONVERSATION_THROTTLES (DRF_THROTTLE_* env)
 └── api_router.py                # register ConversationViewSet, ScenarioViewSet
 ```
 

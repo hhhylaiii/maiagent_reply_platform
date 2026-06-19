@@ -31,6 +31,8 @@ Admin 稽核對話與管理場景設定。
 - **非同步回覆**：提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成，失敗有界重試後落 `failed`。
 - **彈性資料模型**：`Scenario` + `Conversation` + `Message`（附加式，支援多輪對話）。
 - **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
+- **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
+  讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。
 - **可擴充**：AI provider 置於 `get_provider(scenario)` 抽象縫後，未來接真實模型 / 多模型路由
   （P4）不需改動核心。
 - **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
@@ -147,6 +149,8 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 | GET | `/api/scenarios/` | 列出啟用中場景 | 已認證 |
 | POST | `/api/scenarios/` | 建立場景 | staff |
 | GET/PATCH | `/api/scenarios/{slug}/` | 檢視 / 更新場景 | 讀：已認證 / 寫：staff |
+
+> 對話端點受每使用者流量限制；超限回 `429` + `Retry-After`（細節見 [API 參考 §6.1](docs/product/api-reference.md)）。
 
 ---
 

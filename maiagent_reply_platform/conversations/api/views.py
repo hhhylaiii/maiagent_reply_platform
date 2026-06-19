@@ -25,6 +25,9 @@ from .serializers import ConversationSerializer
 from .serializers import MessageCreateSerializer
 from .serializers import ScenarioSerializer
 from .serializers import ScenarioWriteSerializer
+from .throttling import ConversationReadThrottle
+from .throttling import ConversationSubmitBurstThrottle
+from .throttling import ConversationSubmitSustainedThrottle
 
 
 class NoDefaultScenarioError(APIException):
@@ -54,6 +57,23 @@ class ConversationViewSet(
     permission_classes = [IsAuthenticated]
     serializer_class = ConversationSerializer
     lookup_field = "pk"
+
+    # Submit actions enqueue a paid external AI call, so they carry both a
+    # per-minute burst cap and a per-hour sustained cap; reads get a looser cap.
+    SUBMIT_ACTIONS = frozenset({"create", "messages"})
+    SUBMIT_THROTTLES = (
+        ConversationSubmitBurstThrottle,
+        ConversationSubmitSustainedThrottle,
+    )
+    READ_THROTTLES = (ConversationReadThrottle,)
+
+    def get_throttles(self):
+        throttles = (
+            self.SUBMIT_THROTTLES
+            if self.action in self.SUBMIT_ACTIONS
+            else self.READ_THROTTLES
+        )
+        return [throttle() for throttle in throttles]
 
     def get_queryset(self):
         queryset = (

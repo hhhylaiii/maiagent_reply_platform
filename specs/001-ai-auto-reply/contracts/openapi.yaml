@@ -30,6 +30,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PaginatedConversationList' }
         '401': { description: Authentication required }
+        '429': { description: Read rate limit exceeded; retry after the Retry-After header }
     post:
       summary: Submit a query (creates a conversation + first user message, enqueues reply)
       operationId: createConversation
@@ -48,6 +49,7 @@ paths:
               schema: { $ref: '#/components/schemas/Conversation' }
         '400': { description: Invalid input (empty/oversized message, unknown/inactive scenario) }
         '401': { description: Authentication required }
+        '429': { description: Submit rate limit exceeded (per-minute burst or per-hour sustained); no conversation created, no reply enqueued. Retry after the Retry-After header }
         '503': { description: No active default scenario is configured (server misconfiguration) }
 
   /conversations/{id}/:
@@ -64,6 +66,7 @@ paths:
               schema: { $ref: '#/components/schemas/Conversation' }
         '401': { description: Authentication required }
         '404': { description: Not found or not owned by the caller }
+        '429': { description: Read rate limit exceeded; retry after the Retry-After header }
 
   /conversations/{id}/messages/:
     parameters:
@@ -85,6 +88,7 @@ paths:
         '400': { description: Invalid input }
         '401': { description: Authentication required }
         '404': { description: Not found or not owned by the caller }
+        '429': { description: Submit rate limit exceeded (per-minute burst or per-hour sustained); no message created, no reply enqueued. Retry after the Retry-After header }
 
   /scenarios/:
     get:
