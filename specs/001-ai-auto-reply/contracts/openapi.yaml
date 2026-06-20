@@ -208,6 +208,28 @@ components:
         updated_at: { type: string, format: date-time, readOnly: true }
       # Note: error_detail is intentionally NOT exposed (FR-014).
 
+    ConversationSummary:
+      type: object
+      description: >-
+        Lightweight list/sidebar projection of a conversation. Omits the full
+        messages array; carries a derived title (first user turn), a preview of
+        the latest turn, and a message count (issue #36).
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        scenario: { type: string, description: scenario slug }
+        status: { $ref: '#/components/schemas/Status' }
+        title:
+          type: string
+          readOnly: true
+          description: derived from the first user turn (truncated); empty when no messages
+        last_message_preview:
+          type: string
+          readOnly: true
+          description: preview of the most recent turn (truncated); empty when no messages
+        message_count: { type: integer, readOnly: true }
+        created_at: { type: string, format: date-time, readOnly: true }
+        updated_at: { type: string, format: date-time, readOnly: true }
+
     PaginatedConversationList:
       type: object
       properties:
@@ -216,7 +238,7 @@ components:
         previous: { type: string, nullable: true, format: uri }
         results:
           type: array
-          items: { $ref: '#/components/schemas/Conversation' }
+          items: { $ref: '#/components/schemas/ConversationSummary' }
 
     Scenario:
       type: object
