@@ -19,6 +19,10 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 **P5 全文檢索（#16 / FR-016）** 皆已交付。其餘優化項以 GitHub Issue 治理
 （見 [governance/backlog.md](../governance/backlog.md)）。
 
+後端 MVP 之後另**獨立交付對話前端（#25）**：`frontend/` 為解耦的 Next.js + TypeScript SPA，
+以 token 認證透過 HTTP 串接既有 DRF API，後端僅啟用 CORS（純增量、零破壞）。詳見
+[architecture.md §10](architecture.md) 與 [frontend/README.md](../../frontend/README.md)。
+
 ## 2. 需求驗收對照（Traceability）
 
 | 需求 | 實現 | 驗證 |
@@ -81,6 +85,7 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | #13 | 單一預設原子性 + `config` schema 驗證 |
 | #14 | Phase 6 收尾：OpenAPI 煙霧、效能、併發測試、覆蓋率 100% |
 | #28 | OPT-003 / FR-017：對話端點 per-user 流量限制 |
+| #35 | #25 解耦 Next.js 對話前端 + 後端 CORS |
 
 完整歷史見 `git log` 與 GitHub PR。
 
@@ -89,7 +94,8 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | 類別 | 交付物 |
 |------|--------|
 | 程式碼 | `maiagent_reply_platform/conversations/`（models / api / tasks / services / admin） |
-| 設定接線 | `config/api_router.py`、`config/settings/` |
+| 前端 (#25) | `frontend/`（Next.js + TypeScript 對話 SPA；含元件 / API client / 測試 / README） |
+| 設定接線 | `config/api_router.py`、`config/settings/`（含 #25 CORS 設定） |
 | 資料遷移 | `conversations/migrations/0001–0003` |
 | 工程規格 | `specs/001-ai-auto-reply/`（spec / plan / research / data-model / quickstart / openapi） |
 | 專案文件 | `docs/`（章程 / 產品 / 維運 / 治理 / 完工五類） |
@@ -110,6 +116,7 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 
 - **快速上手**：[product/user-guide.md](../product/user-guide.md)、
   [`specs/001-ai-auto-reply/quickstart.md`](../../specs/001-ai-auto-reply/quickstart.md)
+- **前端（#25）**：[frontend/README.md](../../frontend/README.md)、[architecture.md §10](architecture.md)
 - **部署 / 維運**：[operations/](../operations/)
 - **架構理解**：[architecture.md](architecture.md)
 - **接手待辦**：[governance/backlog.md](../governance/backlog.md) → GitHub Issues

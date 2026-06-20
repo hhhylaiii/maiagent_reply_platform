@@ -14,6 +14,9 @@
 技術堆疊：Python 3.14、Django 6.0.6、DRF 3.17.1、Celery 5.6.3 + Redis 8、
 PostgreSQL 18、drf-spectacular（OpenAPI）。
 
+對外另有一個**解耦的前端對話介面**（#25，見 [§10](#10-前端解耦-spa)）：獨立的 Next.js + TypeScript
+SPA，以 token 認證透過 HTTP 串接本後端 API。後端僅為此啟用 CORS，本身維持 API-only、零破壞。
+
 ## 2. 模組劃分
 
 ```
@@ -138,3 +141,18 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 - 回覆採輪詢取回（即時推播延後，OPT-001）。
 - 外部 AI 為模擬實作（整合邊界已設計為可替換）。
 - 任務指標已以結構化日誌 seam 發送並具失敗率告警（#20）；分散式追蹤（tracing）仍待補（OPT-004）。
+
+## 10. 前端（解耦 SPA）
+
+`frontend/`（#25）是與後端**分離建置、分離部署**的 Next.js 16 + TypeScript 對話介面，
+取代手動 `curl`／Swagger 操作。工程細節以 [`frontend/README.md`](../../frontend/README.md) 為權威來源，
+本節僅彙整其與後端的整合面：
+
+| 面向 | 說明 |
+|------|------|
+| 架構 | App Router SPA；TanStack Query 管理請求／輪詢／快取；Tailwind v4 樣式；Vitest + Testing Library 測試 |
+| 認證 | `POST /api/auth-token/`（email 以 `username` 欄位送出）取得 DRF token，存於 `localStorage`，每次請求帶 `Authorization: Token <token>`；不依賴 cookie/CSRF；401 即清 token 並導回登入 |
+| 對話流程 | 登入 → 選場景（`/api/scenarios/`，可用後端預設）→ 送出訊息 → 約 1.5 秒輪詢至 `completed`／`failed`（輪詢設次數上限，避免打爆後端）；`failed` 顯示友善訊息（不外露細節，FR-014） |
+| 跨來源 | 後端 `CORS_ALLOWED_ORIGINS` 明確列舉允許來源（不用萬用字元）、`CORS_ALLOW_CREDENTIALS=False`；本地預設允許 `http://localhost:3000`（見 [infrastructure.md §2](../operations/infrastructure.md)、[deployment.md](../operations/deployment.md)） |
+
+> 後端對前端僅有的增量為 CORS 設定（`config/settings/{base,local}.py`），其餘 API 契約不變。

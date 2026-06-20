@@ -230,6 +230,62 @@ class TestListFilters:
         assert results[0]["scenario"] == "alpha"
 
 
+class TestListSummarySerializer:
+    """The list endpoint returns a lightweight summary per conversation:
+    it drops the full ``messages`` array and instead carries a derived title,
+    a last-message preview, and a message count so the sidebar stays cheap
+    (issue #36 lightweight list serializer)."""
+
+    def test_list_item_omits_full_messages_array(self, client, user):
+        conversation = ConversationFactory(user=user)
+        MessageFactory(conversation=conversation, role=Role.USER, content="hello")
+
+        response = client.get(LIST_URL)
+
+        assert response.status_code == status.HTTP_200_OK
+        item = response.json()["results"][0]
+        assert "messages" not in item
+
+    def test_list_item_exposes_summary_fields(self, client, user):
+        conversation = ConversationFactory(user=user, status=Status.COMPLETED)
+        MessageFactory(conversation=conversation, role=Role.USER, content="a question")
+        MessageFactory(
+            conversation=conversation,
+            role=Role.ASSISTANT,
+            content="an answer",
+        )
+
+        expected_count = conversation.messages.count()
+
+        item = client.get(LIST_URL).json()["results"][0]
+
+        assert item["status"] == Status.COMPLETED
+        assert item["message_count"] == expected_count
+        # Title is derived from the first user turn.
+        assert item["title"] == "a question"
+        # Preview is taken from the most recent turn.
+        assert item["last_message_preview"] == "an answer"
+
+    def test_title_truncates_long_first_user_message(self, client, user):
+        conversation = ConversationFactory(user=user)
+        long_text = "x" * 200
+        MessageFactory(conversation=conversation, role=Role.USER, content=long_text)
+
+        title = client.get(LIST_URL).json()["results"][0]["title"]
+
+        assert len(title) < len(long_text)
+        assert title.startswith("x")
+
+    def test_summary_handles_conversation_without_messages(self, client, user):
+        ConversationFactory(user=user)
+
+        item = client.get(LIST_URL).json()["results"][0]
+
+        assert item["message_count"] == 0
+        assert item["title"] == ""
+        assert item["last_message_preview"] == ""
+
+
 class TestFollowUpMessage:
     def test_follow_up_resets_status_and_appends_reply(
         self,

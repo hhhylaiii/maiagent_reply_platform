@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from maiagent_reply_platform.conversations.models import Conversation
 from maiagent_reply_platform.conversations.models import Message
+from maiagent_reply_platform.conversations.models import Role
 from maiagent_reply_platform.conversations.models import Scenario
 from maiagent_reply_platform.conversations.services.config_validation import (
     ConfigValidationError,
@@ -15,6 +16,12 @@ from maiagent_reply_platform.conversations.services.config_validation import (
 )
 
 MESSAGE_MAX_LENGTH = 4000
+
+# Caps for the lightweight list/sidebar summary so a long turn never bloats the
+# list payload. The title comes from the first user turn; the preview from the
+# latest turn.
+TITLE_MAX_LENGTH = 80
+PREVIEW_MAX_LENGTH = 120
 
 # Bounds for the free-form scenario ``config`` JSON. Staff supply it, but it
 # feeds reply generation, so validate the recognized keys' types and cap the
@@ -56,6 +63,63 @@ class ConversationSerializer(serializers.ModelSerializer[Conversation]):
         model = Conversation
         fields = ["id", "scenario", "status", "messages", "created_at", "updated_at"]
         read_only_fields = fields
+
+
+def _truncate(text: str, limit: int) -> str:
+    """Trim ``text`` to ``limit`` characters, appending an ellipsis when cut."""
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+class ConversationListSerializer(serializers.ModelSerializer[Conversation]):
+    """Lightweight read serializer for the conversation list/sidebar (issue #36).
+
+    Drops the full ``messages`` array — which the sidebar never renders — in
+    favour of a derived ``title`` (first user turn), a ``last_message_preview``
+    (latest turn), and a ``message_count``. This keeps the list response small
+    even for long, multi-turn conversations.
+
+    Relies on ``messages`` being prefetched by the view so the derived fields add
+    no extra queries.
+    """
+
+    scenario = serializers.SlugRelatedField(slug_field="slug", read_only=True)
+    title = serializers.SerializerMethodField()
+    last_message_preview = serializers.SerializerMethodField()
+    message_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Conversation
+        fields = [
+            "id",
+            "scenario",
+            "status",
+            "title",
+            "last_message_preview",
+            "message_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_title(self, obj: Conversation) -> str:
+        first_user = next(
+            (m for m in obj.messages.all() if m.role == Role.USER),
+            None,
+        )
+        if first_user is None:
+            return ""
+        return _truncate(first_user.content, TITLE_MAX_LENGTH)
+
+    def get_last_message_preview(self, obj: Conversation) -> str:
+        messages = list(obj.messages.all())
+        if not messages:
+            return ""
+        return _truncate(messages[-1].content, PREVIEW_MAX_LENGTH)
+
+    def get_message_count(self, obj: Conversation) -> int:
+        return len(obj.messages.all())
 
 
 class ConversationCreateSerializer(serializers.Serializer):

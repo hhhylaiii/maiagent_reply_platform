@@ -8,6 +8,9 @@
 ## 1. 元件拓樸
 
 ```
+   Browser ──▶ Next.js SPA (frontend/, #25；獨立部署)
+                  │ HTTPS + CORS (Authorization: Token …)
+                  ▼
                          ┌──────────────┐
    Client ──HTTPS──▶     │   Traefik    │  (TLS 終止、反向代理；正式環境)
                          └──────┬───────┘
@@ -40,6 +43,7 @@
 
 | 元件 | 技術 | 角色 |
 |------|------|------|
+| 前端 SPA | Next.js 16 + TypeScript（#25；獨立建置 / 部署） | 終端使用者對話介面；token 認證跨來源呼叫 DRF API（見 [架構 §10](../completion/architecture.md)、[frontend/README.md](../../frontend/README.md)） |
 | Web | Django 6.0.6 + DRF 3.17.1（gunicorn） | HTTP API、驗證、派工 |
 | 非同步任務 | Celery 5.6.3 worker | 模擬 AI 生成、回寫對話 |
 | 排程 | Celery beat（DatabaseScheduler） | 週期任務（django-celery-beat） |
@@ -76,6 +80,9 @@
 關鍵設定（`base.py`）：
 
 - `REST_FRAMEWORK`：Session + Token 認證、預設 `IsAuthenticated`、PageNumberPagination（每頁 20）。
+- **CORS（django-cors-headers，#25）**：`CORS_URLS_REGEX=^/api/.*$`、`CORS_ALLOWED_ORIGINS`
+  取自 `DJANGO_CORS_ALLOWED_ORIGINS`（逗號分隔、明確列舉、正式環境勿用萬用字元；`local.py` 預設
+  允許 `http://localhost:3000`）、`CORS_ALLOW_CREDENTIALS=False`（前端以 token 標頭認證、不用 cookie）。
 - `CONVERSATION_THROTTLES`：每使用者限流額度，依 scope（提交 burst / 提交 sustained / 讀取）
   再依 tier（`default` / `premium`）分層，每個值皆可由 `DRF_THROTTLE_*` 環境變數覆寫。
   限流類別實作於 `conversations/api/throttling.py`，依使用者 tier 於每次請求動態解析速率。

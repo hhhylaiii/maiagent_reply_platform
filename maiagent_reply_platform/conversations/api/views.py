@@ -21,6 +21,7 @@ from maiagent_reply_platform.conversations.models import Status
 from maiagent_reply_platform.conversations.tasks import generate_ai_reply
 
 from .serializers import ConversationCreateSerializer
+from .serializers import ConversationListSerializer
 from .serializers import ConversationSerializer
 from .serializers import MessageCreateSerializer
 from .serializers import ScenarioSerializer
@@ -92,6 +93,9 @@ class ConversationViewSet(
     def get_serializer_class(self):
         if self.action == "create":
             return ConversationCreateSerializer
+        if self.action == "list":
+            # The sidebar only needs a summary; skip the full messages payload.
+            return ConversationListSerializer
         return ConversationSerializer
 
     def create(self, request, *args, **kwargs):

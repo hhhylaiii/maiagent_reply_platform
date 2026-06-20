@@ -1,7 +1,7 @@
 # 產品使用說明文件（User Guide）
 
-> 本文件說明兩類使用者如何操作系統：**終端使用者（透過 API）** 與
-> **業務人員（透過 Django Admin）**。API 欄位層級的契約見
+> 本文件說明使用者如何操作系統。**終端使用者**可透過 **Next.js 對話前端**（最簡便，#25）
+> 或**直接呼叫 REST API**；**業務人員**透過 **Django Admin** 稽核與管理。API 欄位層級的契約見
 > [api-reference.md](api-reference.md)。
 
 ---
@@ -23,9 +23,26 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
                           └──重試耗盡──▶ failed
 ```
 
-## 2. 終端使用者：透過 API 使用
+## 2. 終端使用者：透過對話前端使用（建議）
 
-### 2.1 取得認證憑證
+`frontend/` 是一個**解耦的 Next.js + TypeScript 對話介面**（#25），是終端使用者最簡便的入口，
+免去手動 `curl`／Swagger：
+
+1. 啟動前端（見 [frontend/README.md](../../frontend/README.md)）並開啟 `http://localhost:3000`。
+2. 以後端使用者的 **email + 密碼**登入；前端取得 DRF token 後保存於瀏覽器，後續請求自動帶上
+   `Authorization: Token <token>`。
+3. 由下拉選單**選擇場景**（來自 `/api/scenarios/`，可不選用後端預設）。
+4. 輸入訊息送出後顯示「Thinking…」，前端每約 1.5 秒輪詢直到回覆 `completed`／`failed`，
+   並以對話氣泡呈現 user／assistant 訊息。`failed` 會顯示友善錯誤訊息（不外露內部細節，FR-014）。
+
+> 前端與後端為不同來源，需後端以 `DJANGO_CORS_ALLOWED_ORIGINS` 允許前端來源（本地預設已允許
+> `http://localhost:3000`）。前端以 token（非 cookie）認證，故 `CORS_ALLOW_CREDENTIALS=False`。
+
+需要程式化整合或進階操作時，可直接呼叫下節的 REST API。
+
+## 3. 終端使用者：透過 API 使用
+
+### 3.1 取得認證憑證
 
 所有 API 需認證。以帳密換取 Token：
 
@@ -39,7 +56,7 @@ curl -X POST http://localhost:8000/api/auth-token/ \
 後續請求帶上標頭：`Authorization: Token <your-token>`。
 （瀏覽器登入後亦可用 Session 認證直接操作 DRF browsable API。）
 
-### 2.2 送出查詢
+### 3.2 送出查詢
 
 ```bash
 curl -X POST http://localhost:8000/api/conversations/ \
@@ -69,7 +86,7 @@ curl -X POST http://localhost:8000/api/conversations/ \
   `Retry-After` 標頭（秒數），等待後再重試；被擋下的請求不會建立對話。預設上限為每分鐘 10 次、
   每小時 100 次（可由管理者調整，見 [API 參考 §6.1](api-reference.md)）。
 
-### 2.3 輪詢取回回覆
+### 3.3 輪詢取回回覆
 
 以提交回傳的 `id` 查詢：
 
@@ -95,7 +112,7 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 **輪詢建議**：每 0.5–1 秒輪詢一次，直到 `status` 為 `completed` 或 `failed`。
 若為 `failed`，回覆不會產生，但**不會**洩漏內部錯誤細節（FR-014）。
 
-### 2.4 多輪對話（追問）
+### 3.4 多輪對話（追問）
 
 在既有對話上追加一輪：
 
@@ -106,9 +123,9 @@ curl -X POST http://localhost:8000/api/conversations/<uuid>/messages/ \
   -d '{"content": "那如果我忘記註冊信箱呢？"}'
 ```
 
-對話狀態會重置為 `pending` 並重新觸發生成；接著如 2.3 輪詢即可。
+對話狀態會重置為 `pending` 並重新觸發生成；接著如 3.3 輪詢即可。
 
-### 2.5 列出自己的對話
+### 3.5 列出自己的對話
 
 ```bash
 curl "http://localhost:8000/api/conversations/?status=completed&page=1" \
@@ -119,7 +136,7 @@ curl "http://localhost:8000/api/conversations/?status=completed&page=1" \
 - 支援過濾參數：`status`、`scenario`（slug）。
 - 分頁：每頁 20 筆（`page` 參數翻頁）。
 
-### 2.6 查看場景
+### 3.6 查看場景
 
 ```bash
 curl http://localhost:8000/api/scenarios/ \
@@ -128,11 +145,11 @@ curl http://localhost:8000/api/scenarios/ \
 
 任何已認證使用者皆可讀取場景清單（僅含啟用中場景）。
 
-## 3. 業務人員：透過 Django Admin 使用
+## 4. 業務人員：透過 Django Admin 使用
 
 登入 `http://localhost:8000/<ADMIN_URL>/`（需 staff 權限帳號）。
 
-### 3.1 稽核對話（Conversations）
+### 4.1 稽核對話（Conversations）
 
 - **列表欄位**：對話 ID、使用者、場景、狀態、建立 / 更新時間。
 - **過濾器**：依 `status`、`scenario`、建立日期過濾；上方有日期階層（date hierarchy）。
@@ -144,7 +161,7 @@ curl http://localhost:8000/api/scenarios/ \
 - **單筆檢視**：展開即見完整訊息歷史（唯讀 inline），含 `error_detail`（僅 Admin 可見）。
 - 對話**僅能由 API 產生**，Admin 不可新增、訊息 inline 不可編輯（稽核完整性）。
 
-### 3.2 管理場景（Scenarios）
+### 4.2 管理場景（Scenarios）
 
 - **新增 / 編輯場景**：設定 `name`、`slug`（依 name 自動帶入）、`description`、`config`、
   `is_default`、`is_active`。
@@ -152,7 +169,7 @@ curl http://localhost:8000/api/scenarios/ \
   並由資料庫層 partial unique 約束保證至多一個預設。
 - `config` 為 JSON 物件，驅動回覆生成，常用鍵見下節。
 
-### 3.3 場景 `config` 可用鍵
+### 4.3 場景 `config` 可用鍵
 
 | 鍵 | 型別 | 用途 |
 |----|------|------|
@@ -165,7 +182,7 @@ curl http://localhost:8000/api/scenarios/ \
 
 > `config` 整體序列化後不可超過 10,000 bytes；未知鍵會被保留（前向相容擴充點）。
 
-### 3.4 多模型路由（`config.routing`）
+### 4.4 多模型路由（`config.routing`）
 
 不同場景對模型需求不同（客服重速度與成本、知識管理重準確度）。在場景 `config` 加入 `routing`
 即可依策略分流：
@@ -182,7 +199,7 @@ curl http://localhost:8000/api/scenarios/ \
 
 > 真實模型尚未接上前，所有 provider 由模擬實作服務並以各自名稱標示，路由行為仍可端到端驗證。
 
-## 4. 互動式 API 文件
+## 5. 互動式 API 文件
 
 服務啟動後，管理者帳號可瀏覽自動產生的 Swagger UI：
 

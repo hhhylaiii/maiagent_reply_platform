@@ -1,15 +1,18 @@
 # 專案文件總覽（Documentation Hub）
 
-本目錄收錄 **MaiAgent Reply Platform（Gen AI 自動回覆平台後端）** 的完整專案文件，
+本目錄收錄 **MaiAgent Reply Platform（Gen AI 自動回覆平台）** 的完整專案文件，
 依文件目的分為五大類。文件採「就源留存、單一真實來源」原則編寫：凡屬工程設計細節，
 一律連結至 `specs/001-ai-auto-reply/` 既有規格，不在本目錄重複留存。
+
+系統由 **DRF 後端**（核心；工程規格見 `specs/001-ai-auto-reply/`）與一個**解耦的 Next.js 對話前端**
+（#25；獨立建置 / 部署，工程細節見 [`frontend/README.md`](../frontend/README.md)）組成。
 
 ## 文件分類索引
 
 | 分類 | 目的 | 文件 |
 |------|------|------|
 | **需求與章程** | 為何做、做什麼、成功標準、範圍與決策權 | [charter/project-charter.md](charter/project-charter.md) |
-| **產品文件** | 使用者如何使用、API 介面契約 | [product/user-guide.md](product/user-guide.md)、[product/api-reference.md](product/api-reference.md) |
+| **產品文件** | 使用者如何使用、API 介面契約 | [product/user-guide.md](product/user-guide.md)、[product/api-reference.md](product/api-reference.md)、[frontend/README.md](../frontend/README.md)（對話前端） |
 | **維運文件** | 如何部署、基礎架構、災難復原、事故處理 | [operations/](operations/) 下四份 |
 | **治理文件** | 安全合規、設計決策紀錄、待辦治理 | [governance/governance.md](governance/governance.md)、[governance/backlog.md](governance/backlog.md) |
 | **完工文件** | 專案構成、架構設計、交付與結案 | [completion/architecture.md](completion/architecture.md)、[completion/project-closeout.md](completion/project-closeout.md) |

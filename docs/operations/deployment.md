@@ -114,6 +114,7 @@ docker compose -f docker-compose.production.yml run --rm django python manage.py
 |------|------|
 | `DJANGO_SECRET_KEY` | Django 密鑰（必填、強隨機） |
 | `DJANGO_ALLOWED_HOSTS` | 允許的主機名 |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | 允許的前端來源（逗號分隔，供 Next.js SPA 串接 API）；正式環境必須明確列舉，**勿用萬用字元** |
 | `DATABASE_URL` / `POSTGRES_*` | PostgreSQL 連線 |
 | `REDIS_URL` | Celery broker / result backend |
 | `CELERY_BROKER_URL` | 預設取自 `REDIS_URL` |

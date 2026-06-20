@@ -116,7 +116,7 @@ docker compose -f docker-compose.local.yml down -v
 | Flower（Celery 監控） | http://localhost:5555 | 需 Basic Auth；帳密見 `.envs/.local/.django` 的 `CELERY_FLOWER_USER` / `CELERY_FLOWER_PASSWORD` |
 | Mailpit（開發郵件） | http://localhost:8025 | 攔截開發環境寄出的郵件；初始為空，需先觸發寄信流程（如 `/accounts/signup/` 註冊或密碼重設）才會出現信件 |
 
-> 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。
+> 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。**對話介面**請使用獨立的 Next.js 前端應用（見下方[前端應用](#前端應用nextjs-spa)）。
 >
 > P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 已建立預設場景。
 
@@ -156,6 +156,48 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 | GET/PATCH | `/api/scenarios/{slug}/` | 檢視 / 更新場景 | 讀：已認證 / 寫：staff |
 
 > 對話端點受每使用者流量限制；超限回 `429` + `Retry-After`（細節見 [API 參考 §6.1](docs/product/api-reference.md)）。
+
+---
+
+## 前端應用（Next.js SPA）
+
+[`frontend/`](frontend/README.md) 是一個**獨立的 Next.js 16 + TypeScript 對話介面**，
+以 decoupled SPA 架構透過 HTTP 串接上述 DRF API，取代手動以 `curl`／Swagger UI 操作。
+獨立建置與部署，後端維持現狀。
+
+- **認證**：以 DRF Token 為主（`POST /api/auth-token/` 取得後存於前端，隨請求帶上
+  `Authorization: Token <token>`），不依賴同源 session/CSRF。
+- **對話**：登入 → 選場景（來自 `/api/scenarios/`，可不選用預設）→ 送出訊息 → 顯示
+  「思考中」並以約 1.5 秒間隔輪詢至 `completed`／`failed`（輪詢設次數上限避免打爆後端）。
+- **錯誤處理**：`failed` 顯示友善訊息，不外露內部細節（呼應 FR-014）。
+- **資料層**：TanStack Query 管理請求／輪詢／快取；Tailwind v4 樣式；Vitest + Testing
+  Library 元件測試。
+
+### 快速開始
+
+```bash
+cd frontend
+npm install
+cp .env.local.example .env.local          # 預設 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
+npm run dev                                # http://localhost:3000
+```
+
+以後端使用者的 email + 密碼登入（沒有帳號時，於專案根目錄執行
+`docker compose -f docker-compose.local.yml run --rm django python manage.py createsuperuser`）。
+完整說明、腳本與部署見 [前端 README](frontend/README.md)。
+
+### 後端 CORS 設定
+
+decoupled 前端與後端為不同來源，需後端允許前端來源。已引入 `django-cors-headers`，
+以環境變數 `DJANGO_CORS_ALLOWED_ORIGINS`（逗號分隔）明確列舉允許來源（正式環境**勿用
+萬用字元**）。本地開發預設允許 `http://localhost:3000`，免額外設定即可開發。
+
+```bash
+# 僅在需覆寫預設時設定（.envs/.local/.django）
+DJANGO_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
+> 前端以 Token（Authorization 標頭）認證，不使用 cookie，故 `CORS_ALLOW_CREDENTIALS=False`。
 
 ---
 
