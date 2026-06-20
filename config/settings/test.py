@@ -43,5 +43,12 @@ MEDIA_URL = "http://media.testserver/"
 CELERY_TASK_ALWAYS_EAGER = True
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#task-eager-propagates
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# AI reply provider (issue #24)
+# ------------------------------------------------------------------------------
+# Pin to the simulated source so the suite is deterministic and never probes a
+# local Ollama server; tests that exercise Ollama/auto override this explicitly.
+AI_PROVIDER = "simulated"
+
 # Your stuff...
 # ------------------------------------------------------------------------------
