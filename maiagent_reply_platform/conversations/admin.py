@@ -58,8 +58,10 @@ class ConversationAdmin(admin.ModelAdmin):
     search_fields = USER_SEARCH_FIELDS
     list_select_related = ("user", "scenario")
     # date_hierarchy runs date-aggregation queries on each changelist load. It is
-    # fine at the SC-006 target (~10,000 conversations); revisit (or drop) if the
-    # table grows to the millions, where the aggregation cost becomes noticeable.
+    # fine at the SC-006 target (~10,000 conversations); drop it (or move to a
+    # pre-aggregated report) as the table approaches the millions. The data-volume
+    # exit condition + monitoring is documented in
+    # docs/operations/infrastructure.md §9 (issue #20).
     date_hierarchy = "created_at"
     ordering = ("-created_at",)
     list_per_page = 50

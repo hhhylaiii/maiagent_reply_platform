@@ -29,7 +29,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | FR-004 回寫終態 | 任務轉 `completed` / `failed` 並附加 assistant 訊息 | `tests/test_tasks.py` |
 | FR-005/006 提交 + 輪詢 + 狀態 | submit / retrieve 端點與 `status` 欄位 | `tests/api/test_views.py` |
 | FR-007 邊界驗證 | 序列化器（訊息長度、場景、`config`） | `tests/api/test_views.py`、`test_scenarios.py` |
-| FR-008 有界重試 → failed | 任務內重試 3 次後落 `failed` | `tests/test_tasks.py` |
+| FR-008 有界重試 → failed | 任務內指數退避重試 3 次（不可重試錯誤快速失敗）後落 `failed`（#18） | `tests/test_tasks.py`、`test_retry.py` |
 | FR-009 預設場景 | `_default_scenario` + 資料遷移 `0002` | `tests/api/test_views.py` |
 | FR-010 Admin 稽核 | `ConversationAdmin`（列表 / 過濾 / inline） | `tests/test_admin.py` |
 | FR-011 場景管理 | `ScenarioViewSet` + `ScenarioAdmin` | `tests/api/test_scenarios.py` |
@@ -101,7 +101,7 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 
 - 回覆採輪詢（即時推播延後，OPT-001 / #19）。
 - 外部 AI 為模擬實作（整合邊界可替換）。
-- 可觀測性僅 Flower + 日誌（結構化日誌 / 追蹤待補，OPT-004 / #20）。
+- 回覆任務指標 + 失敗率告警已交付（#20）；分散式追蹤與正式 dashboard 後端待補（OPT-004）。
 - 資料保留 / 封存政策待定義（OPT-007）。
 
 完整待辦與優先級見 [governance/backlog.md](../governance/backlog.md)。

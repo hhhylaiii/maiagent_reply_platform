@@ -52,8 +52,9 @@ docker compose -f docker-compose.production.yml exec redis redis-cli ping   # �
 
 ### 3.3 對話大量 `failed`
 
-**原因**：provider 持續拋出 `AIServiceError`（重試 3 次後轉 `failed`），
-或某場景 `config.force_failure=true` 被誤設。
+**原因**：provider 持續拋出可重試 `AIServiceError`（指數退避重試 3 次後轉 `failed`），
+或拋出不可重試錯誤（4xx 類，快速失敗），或某場景 `config.force_failure=true` 被誤設。
+失敗率超標時 `check_failure_rate` 會發出 WARNING 告警（`reply.failure_rate` 指標，#20）。
 
 ```bash
 # 由 Admin 檢視 error_detail（僅 Admin 可見，不外露）
@@ -69,8 +70,9 @@ docker compose ... run --rm django python manage.py shell -c \
 
 **原因**：資料量成長、缺索引、Admin `date_hierarchy` 在巨量資料下的聚合成本。
 
-**處置**：確認查詢走索引（`user,created_at` / `status`）；對話量達百萬級時，
-評估移除 Admin `date_hierarchy`（追蹤於 [GitHub #20](https://github.com/hhhylaiii/maiagent_reply_platform/issues/20)）。
+**處置**：確認查詢走索引（`user,created_at` / `status`）；對話量達百萬級時，依
+[infrastructure.md §9](infrastructure.md) 記載的退場條件移除 Admin `date_hierarchy` 或改用預先彙總報表
+（#20 已交付退場條件文件）。
 
 ### 3.5 API 全面 5xx / 服務不可用（SEV-1）
 
@@ -122,7 +124,9 @@ SEV-1 / SEV-2 事故須於 5 個工作日內完成無究責式（blameless）Pos
 時間軸、根因、影響範圍、緩解與永久修復、預防行動（並轉為
 [backlog](../governance/backlog.md) 待辦或 GitHub Issue）。
 
-## 8. 待補監控（已知缺口）
+## 8. 監控現況與待補
 
-目前可觀測性以 Flower + Django 日誌為主，尚缺結構化日誌、任務指標與分散式追蹤。
-此缺口影響事故定位速度，追蹤於 [backlog](../governance/backlog.md) 的可觀測性（OPT-004）項目。
+回覆任務指標已交付（#20）：以結構化日誌 seam 發送延遲 / 狀態 / queue 積壓 / 失敗率，
+並由 `check_failure_rate` 做失敗率告警（指標清單與建議 beat 排程見
+[infrastructure.md §8](infrastructure.md)）。仍待補：分散式追蹤（tracing）與將指標接上正式
+後端 / dashboard（@sre），追蹤於 [backlog](../governance/backlog.md) 的可觀測性（OPT-004）項目。

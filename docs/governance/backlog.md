@@ -37,8 +37,10 @@
   `get_provider(scenario)` 縫後實作 `default`/`weighted`/`fallback` 策略與權重即時調整。
 - **P1**：考題附加挑戰已落地，展示可擴充性價值——架構刻意預留的擴充縫
   （`get_provider(scenario)`、`Message.search_vector`）使 #17 路由與 #16 全文檢索皆低成本交付。
-- **P2**：可靠度與 UX 改善（退避 #18、推播 #19）。
-- **P3**：規模成長後才需處理的技術債（#20）。
+- **P2**：可靠度與 UX 改善——指數退避（#18 / FR-008）已交付（重試間隔加上限封頂的
+  全抖動指數退避，並區分可重試 / 不可重試錯誤）；推播（#19）待辦。
+- **P3**：規模成長後才需處理的技術債——可觀測性（#20）已交付（reply 延遲 / 失敗率 /
+  queue 積壓指標 + 失敗率告警 + `date_hierarchy` 退場條件文件）。
 
 ## 4. 與架構擴充點的對應
 
@@ -49,7 +51,8 @@
 | 多模型路由（P4，✅ 已交付 #17） | `Scenario.config.routing` 區塊 + registry 路由策略，於 `get_provider` 縫後實作 | 否（用 `Message.metadata`）|
 | 全文檢索（P5） | 於 `Message.content` 加搜尋索引（如 PostgreSQL SearchVector） | 是（加索引） |
 | 推播取代輪詢 | API 層加 SSE / WebSocket，生成完成後推送 | 否 |
-| 指數退避 | `tasks.py` 重試迴圈加退避策略 | 否 |
+| 指數退避（✅ 已交付 #18） | `tasks.py` 重試迴圈加全抖動指數退避 + 錯誤分類 | 否 |
+| 可觀測性（✅ 已交付 #20） | `conversations/services/metrics.py` seam + beat 任務指標 / 告警 | 否 |
 
 詳見 [`data-model.md` § Notes on Extensibility](../../specs/001-ai-auto-reply/data-model.md)。
 

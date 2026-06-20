@@ -89,6 +89,8 @@ docker compose -f docker-compose.production.yml run --rm django python manage.py
 - [ ] `DJANGO_SECURE_SSL_REDIRECT` 等安全旗標啟用（見 `config/settings/production.py`）
 - [ ] 資料庫遷移已套用且 `makemigrations --check` 無待生成遷移
 - [ ] Celery worker / beat 正常連線 Redis（Flower 可見）
+- [ ] Celery **beat 程序運行中**——可觀測性週期任務（`emit_queue_depth` / `check_failure_rate`，
+      由遷移 `0006` 自動註冊）需 beat 排程才會觸發失敗率告警（#20）
 - [ ] 已建立預設場景
 - [ ] 備份排程已啟用（見 [disaster-recovery.md](disaster-recovery.md)）
 
@@ -146,6 +148,9 @@ just manage migrate
 | `0001_initial` | Scenario / Conversation / Message 與索引 |
 | `0002_default_scenario` | 建立預設場景（資料遷移） |
 | `0003_scenario_unique_default` | 單一預設的 partial unique 約束 |
+| `0004_message_search_vector_and_more` | `Message.search_vector` + GIN 索引（zhparser，#16） |
+| `0005_message_metadata` | `Message.metadata`（記錄路由模型，#17） |
+| `0006_observability_beat_schedule` | 自動註冊可觀測性 beat 任務（資料遷移，#20） |
 
 ## 7. CI/CD
 
