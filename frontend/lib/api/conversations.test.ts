@@ -4,6 +4,7 @@ import {
   addMessage,
   createConversation,
   getConversation,
+  listConversations,
 } from "@/lib/api/conversations";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -63,5 +64,20 @@ describe("conversations API", () => {
     const call = lastCall();
     expect(call.url).toContain("/api/conversations/c1/");
     expect(call.body).toBeUndefined();
+  });
+
+  it("lists conversations without a page param for the first page", async () => {
+    await listConversations(1);
+
+    const call = lastCall();
+    expect(call.method ?? "GET").toBe("GET");
+    expect(call.url).toContain("/api/conversations/");
+    expect(call.url).not.toContain("page=");
+  });
+
+  it("requests a specific page beyond the first", async () => {
+    await listConversations(3);
+
+    expect(lastCall().url).toContain("page=3");
   });
 });

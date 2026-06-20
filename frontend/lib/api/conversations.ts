@@ -1,5 +1,25 @@
 import { apiFetch } from "@/lib/api/client";
-import type { Conversation, CreateConversationInput } from "@/lib/api/types";
+import type {
+  Conversation,
+  ConversationSummary,
+  CreateConversationInput,
+  Paginated,
+} from "@/lib/api/types";
+
+/**
+ * Lists the authenticated user's conversations for the sidebar, newest first.
+ * Returns the DRF pagination envelope; pass a 1-based `page` to load more. The
+ * first page omits the `page` query param to match DRF's canonical first-page
+ * URL.
+ */
+export async function listConversations(
+  page = 1,
+): Promise<Paginated<ConversationSummary>> {
+  const query = page > 1 ? `?page=${page}` : "";
+  return apiFetch<Paginated<ConversationSummary>>(
+    `/api/conversations/${query}`,
+  );
+}
 
 /** Submits a new query and returns the pending conversation to poll on. */
 export async function createConversation(

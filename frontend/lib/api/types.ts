@@ -25,6 +25,30 @@ export interface Conversation {
   updated_at: string;
 }
 
+/**
+ * Lightweight conversation projection returned by the list endpoint for the
+ * sidebar. Mirrors the backend `ConversationListSerializer` (issue #36): no full
+ * `messages` array, just a derived title, a preview, and a count.
+ */
+export interface ConversationSummary {
+  id: string;
+  scenario: string | null;
+  status: ConversationStatus;
+  title: string;
+  last_message_preview: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+/** DRF `PageNumberPagination` envelope. */
+export interface Paginated<T> {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: T[];
+}
+
 export interface Scenario {
   slug: string;
   name: string;
