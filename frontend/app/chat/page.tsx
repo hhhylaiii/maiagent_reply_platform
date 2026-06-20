@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { ChatPanel } from "@/components/ChatPanel";
 import { clearToken, isAuthenticated } from "@/lib/auth/token";
+import { onUnauthorized } from "@/lib/auth/events";
 
 export default function ChatPage() {
   const router = useRouter();
@@ -19,6 +20,10 @@ export default function ChatPage() {
     }
     setReady(true);
   }, [router]);
+
+  // A 401 mid-session (expired/revoked token) clears the token from the API
+  // client; route back to login instead of leaving a broken authed screen.
+  useEffect(() => onUnauthorized(() => router.replace("/login")), [router]);
 
   function handleLogout() {
     clearToken();

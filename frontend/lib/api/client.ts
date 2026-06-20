@@ -1,16 +1,21 @@
 import { API_BASE_URL } from "@/lib/config";
 import { clearToken, getToken } from "@/lib/auth/token";
+import { emitUnauthorized } from "@/lib/auth/events";
 
 /**
  * Error raised for non-2xx API responses. Carries the HTTP status and a
- * human-readable message. Internal server detail is never surfaced verbatim to
- * end users; callers decide how much of `message` to show.
+ * human-readable message.
+ *
+ * `message` is a best-effort summary and may echo backend text, so UI callers
+ * must NOT render it verbatim — show their own friendly copy and switch on
+ * `status` (see LoginForm / ChatPanel). This keeps internal detail from leaking
+ * to end users (FR-014).
  */
 export class ApiError extends Error {
   readonly status: number;
 
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ApiError";
     this.status = status;
   }
@@ -80,11 +85,17 @@ export async function apiFetch<T>(
       signal: options.signal,
     });
   } catch (cause) {
-    throw new ApiError(0, "Unable to reach the server. Check your connection.");
+    throw new ApiError(
+      0,
+      "Unable to reach the server. Check your connection.",
+      { cause },
+    );
   }
 
   if (response.status === 401) {
+    // The token is invalid/expired; drop it and let the app route to login.
     clearToken();
+    emitUnauthorized();
   }
 
   const isJson = response.headers

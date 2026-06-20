@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, apiFetch } from "@/lib/api/client";
 import { getToken, setToken } from "@/lib/auth/token";
+import { onUnauthorized } from "@/lib/auth/events";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -72,6 +73,28 @@ describe("apiFetch", () => {
 
     await expect(apiFetch("/api/scenarios/")).rejects.toBeInstanceOf(ApiError);
     expect(getToken()).toBeNull();
+  });
+
+  it("emits an unauthorized event on a 401 response", async () => {
+    const listener = vi.fn();
+    const unsubscribe = onUnauthorized(listener);
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ detail: "Invalid token." }, 401),
+    );
+
+    await expect(apiFetch("/api/scenarios/")).rejects.toBeInstanceOf(ApiError);
+    expect(listener).toHaveBeenCalledTimes(1);
+    unsubscribe();
+  });
+
+  it("attaches the original cause when a network failure is wrapped", async () => {
+    const cause = new TypeError("offline");
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(cause);
+
+    await expect(apiFetch("/api/scenarios/")).rejects.toMatchObject({
+      status: 0,
+      cause,
+    });
   });
 
   it("wraps network failures in an ApiError", async () => {
