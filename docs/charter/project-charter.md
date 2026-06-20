@@ -1,8 +1,8 @@
 # 專案章程與需求文件（Project Charter & Requirements）
 
-**專案名稱**：MaiAgent Reply Platform — Gen AI 自動回覆平台後端系統
-**版本**：1.0.0　**狀態**：MVP 已交付（P1–P3 完成）
-**最後更新**：2026-06-18
+**專案名稱**：MaiAgent Reply Platform — Gen AI 自動回覆平台
+**版本**：1.1.0　**狀態**：後端 MVP 已交付（P1–P3 完成）；解耦前端對話介面已交付（#25）
+**最後更新**：2026-06-20
 
 > 本文件為「需求與章程」類文件，說明專案的緣由、目標、範圍、成功標準與決策權責。
 > 詳盡的功能需求（FR）與成功標準（SC）以
@@ -49,7 +49,11 @@ MaiAgent 專注於生成式 AI 平台，應用場景涵蓋客服與知識管理�
 | 多 AI 模型路由與動態權重 | US4 / FR-015 | [GitHub #17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
 | 對話全文檢索 | US5 / FR-016 | [GitHub #16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
 | 即時推播（取代輪詢） | OPT-001 | [GitHub #19](https://github.com/hhhylaiii/maiagent_reply_platform/issues/19) |
-| 前端 / UI（業務管理介面以 Django Admin 滿足） | — | — |
+
+> **範圍更新（2026-06-20）**：原列為不在本期範圍的「對話前端 / UI」已於後端 MVP 後**獨立交付**
+> （[GitHub #25](https://github.com/hhhylaiii/maiagent_reply_platform/issues/25)）：`frontend/` 為解耦的
+> Next.js + TypeScript 對話 SPA，以 token 認證透過 HTTP 串接既有 DRF API（後端僅啟用 CORS、零破壞）。
+> 業務管理介面仍以 Django Admin 滿足。詳見 [frontend/README.md](../../frontend/README.md)。
 
 完整待辦治理見 [governance/backlog.md](../governance/backlog.md)。
 
@@ -70,7 +74,7 @@ MaiAgent 專注於生成式 AI 平台，應用場景涵蓋客服與知識管理�
 
 | 角色 | 職責 | 文件 / 介面 |
 |------|------|-------------|
-| 終端使用者（End User） | 透過前端送出查詢、輪詢回覆 | REST API |
+| 終端使用者（End User） | 送出查詢、檢視回覆 | Next.js 對話前端（#25）／REST API |
 | 業務人員（Business Staff） | 稽核對話、調整場景設定 | Django Admin、Scenario API |
 | 後端工程師 | 實作與維運核心流程 | 全部 |
 | 平台 / 安全負責人 | 流量限制、稽核、合規 | [governance/](../governance/) |
@@ -109,5 +113,6 @@ MaiAgent 專注於生成式 AI 平台，應用場景涵蓋客服與知識管理�
 | US2 (P2) | Admin 稽核 | ✅ |
 | US3 (P3) | 場景設定管理 | ✅ |
 | Phase 6 | 收尾打磨（OpenAPI smoke、效能、併發測試、覆蓋率） | ✅ |
+| 前端 (#25) | 解耦 Next.js 對話 SPA + 後端 CORS | ✅ |
 
 交付與結案紀錄見 [completion/project-closeout.md](../completion/project-closeout.md)。
