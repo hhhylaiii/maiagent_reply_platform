@@ -337,9 +337,12 @@ REPLY_FAILURE_RATE_MIN_SAMPLE = env.int("REPLY_FAILURE_RATE_MIN_SAMPLE", 20)
 AI_PROVIDER = env("AI_PROVIDER", default="auto")
 OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://localhost:11434")
 OLLAMA_MODEL = env("OLLAMA_MODEL", default="llama3.2")
-# Generation request timeout (seconds). Kept below CELERY_TASK_SOFT_TIME_LIMIT
-# (60s) so a hung request still fails inside the task rather than stalling it.
-OLLAMA_TIMEOUT = env.float("OLLAMA_TIMEOUT", default=30.0)
+# Generation request timeout (seconds). Sized so the full retry chain
+# ((max_retries + 1) attempts + backoff) stays under CELERY_TASK_SOFT_TIME_LIMIT
+# (60s), keeping replies off the soft-limit path. As a backstop, the task also
+# marks any SoftTimeLimitExceeded as failed so a conversation is never stuck in
+# PROCESSING (see generate_ai_reply).
+OLLAMA_TIMEOUT = env.float("OLLAMA_TIMEOUT", default=12.0)
 # Liveness-probe tuning for ``auto`` mode: a short timeout and a result cache so
 # probing ``/api/tags`` does not run on every reply.
 OLLAMA_PROBE_TIMEOUT = env.float("OLLAMA_PROBE_TIMEOUT", default=2.0)

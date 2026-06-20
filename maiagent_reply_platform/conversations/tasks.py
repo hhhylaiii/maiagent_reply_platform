@@ -107,7 +107,7 @@ def generate_ai_reply(
         conversation.status = Status.PROCESSING
         conversation.save(update_fields=["status", "updated_at"])
 
-    last_error: AIServiceError | None = None
+    last_error: Exception | None = None
     for attempt in range(self.max_retries + 1):
         try:
             generate_reply(conversation)
@@ -119,6 +119,14 @@ def generate_ai_reply(
             if attempt < self.max_retries:
                 backoff_sleep(self, attempt)
             continue
+        except Exception as exc:  # noqa: BLE001
+            # Any non-AIServiceError — e.g. Celery's SoftTimeLimitExceeded when a
+            # slow provider (a local Ollama model, #24) overruns the soft time
+            # limit, or an unexpected bug — is terminal from the task's view. Fail
+            # fast so the conversation reaches a terminal state instead of being
+            # left stuck in PROCESSING (the failure path FR-008 must always close).
+            last_error = exc
+            break
         conversation.status = Status.COMPLETED
         conversation.save(update_fields=["status", "updated_at"])
         # Observability (issue #20): record end-to-end latency (submission →

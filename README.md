@@ -164,7 +164,7 @@ ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型
 | `AI_PROVIDER` | `auto` | `auto` / `ollama`（強制真實）/ `simulated`（強制模擬） |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama HTTP API 位址 |
 | `OLLAMA_MODEL` | `llama3.2` | 使用的模型名稱 |
-| `OLLAMA_TIMEOUT` | `30.0` | 生成請求逾時（秒），低於 Celery soft time limit |
+| `OLLAMA_TIMEOUT` | `12.0` | 生成請求逾時（秒）；整條重試鏈仍低於 Celery soft time limit |
 | `OLLAMA_PROBE_TIMEOUT` / `OLLAMA_PROBE_TTL` | `2.0` / `60.0` | `auto` 模式偵測逾時與結果快取秒數 |
 
 > Docker 容器內存取宿主機的 Ollama 時，`OLLAMA_BASE_URL` 需改用
