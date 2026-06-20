@@ -83,7 +83,8 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
    `transaction.on_commit` 派工（避免 commit/enqueue 競態）→ 立即回 201（pending）。
 2. **生成**（`generate_ai_reply` worker）：若已 `completed` 則跳過（冪等）→ 轉 `processing`
    → `generate_reply` 呼叫 `get_provider(scenario)` → 附加 assistant 訊息 → 轉 `completed`；
-   `AIServiceError` 重試至 3 次後轉 `failed` 並記 `error_detail`。
+   可重試的 `AIServiceError` 以全抖動指數退避重試至 3 次，不可重試者（4xx 類）快速失敗，
+   終態轉 `failed` 並記 `error_detail`（#18）。
 3. **取回**（`retrieve`）：讀狀態 + 訊息；client 輪詢直到終態。
 
 序列圖見 [`quickstart.md`](../../specs/001-ai-auto-reply/quickstart.md)。
@@ -105,7 +106,8 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 ## 6. 健壯性與併發安全
 
 - **非阻塞提交**：回覆於背景生成，提交端點不因上游失敗回 5xx（以 `failed` 狀態呈現）。
-- **有界重試**：provider 失敗重試 3 次後落 `failed`，不留 pending（FR-008、SC-003）。
+- **有界重試 + 退避**：可重試的 provider 失敗以全抖動指數退避（上限封頂）重試 3 次後落 `failed`，
+  不可重試錯誤直接落 `failed`，皆不留 pending（FR-008、SC-003、#18）。
 - **併發安全**：已 `completed` 的對話會被跳過；回覆以**新列附加**（不覆寫）；狀態為單次受控寫入，
   故重疊任務不會交錯或覆蓋已完成回覆。
 - **on_commit 派工**：確保 worker 不在資料列可見前取走任務。
@@ -128,6 +130,8 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
   註冊（name→class）即可，**不需**改動核心呼叫端。
 - **全文檢索（P5 / #16，已交付）**：`Message.search_vector`（zhparser `chinese`）+ GIN 索引支撐
   Admin 對話搜尋與相關度排序。
+- **可觀測性指標（P3 / #20，已交付）**：可抽換的 metrics seam（`services/metrics.py`）發送回覆延遲 /
+  狀態 / queue 積壓 / 失敗率，並由 beat 任務做失敗率告警；後端可換 Prometheus/StatsD 而不改發送端。
 - **水平擴展**：Celery worker 無狀態可擴副本；web 層 gunicorn 多 worker。
 
 擴充點與待辦對應見 [governance/backlog.md §4](../governance/backlog.md)。
@@ -136,7 +140,7 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 
 - 回覆採輪詢取回（即時推播延後，OPT-001）。
 - 外部 AI 為模擬實作（整合邊界已設計為可替換）。
-- 可觀測性僅 Flower + 日誌（結構化日誌 / 追蹤待補，OPT-004）。
+- 任務指標已以結構化日誌 seam 發送並具失敗率告警（#20）；分散式追蹤（tracing）仍待補（OPT-004）。
 
 ## 10. 前端（解耦 SPA）
 

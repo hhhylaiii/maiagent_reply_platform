@@ -319,6 +319,14 @@ CELERY_WORKER_SEND_TASK_EVENTS = True
 CELERY_TASK_SEND_SENT_EVENT = True
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#worker-hijack-root-logger
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+# Reply observability (issue #20)
+# ------------------------------------------------------------------------------
+# Failure-rate alert tuning for the ``check_failure_rate`` beat task. The alert
+# fires (WARNING + gauge) when the failed share of terminal replies over the
+# rolling window exceeds the threshold, ignoring windows below the minimum sample.
+REPLY_FAILURE_RATE_THRESHOLD = env.float("REPLY_FAILURE_RATE_THRESHOLD", 0.2)
+REPLY_FAILURE_RATE_WINDOW_MINUTES = env.int("REPLY_FAILURE_RATE_WINDOW_MINUTES", 15)
+REPLY_FAILURE_RATE_MIN_SAMPLE = env.int("REPLY_FAILURE_RATE_MIN_SAMPLE", 20)
 # django-allauth
 # ------------------------------------------------------------------------------
 ACCOUNT_ALLOW_REGISTRATION = env.bool("DJANGO_ACCOUNT_ALLOW_REGISTRATION", True)

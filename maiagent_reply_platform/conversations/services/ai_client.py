@@ -24,7 +24,17 @@ class AIServiceError(Exception):
 
     The Celery task retries on this error and, once retries are exhausted, marks
     the conversation as failed (FR-008).
+
+    ``retryable`` classifies the failure so the task can tell transient provider
+    errors (429/5xx/timeout) — worth retrying with backoff — from permanent ones
+    (4xx parameter errors), which should fail fast. It defaults to ``True`` so an
+    unclassified failure is still retried, the safer default for transient-looking
+    errors (issue #18).
     """
+
+    def __init__(self, *args: object, retryable: bool = True) -> None:
+        super().__init__(*args)
+        self.retryable = retryable
 
 
 class ReplyProvider(Protocol):
@@ -61,6 +71,10 @@ class SimulatedReplyProvider:
         if config.get("force_failure"):
             msg = "Simulated provider failure"
             raise AIServiceError(msg)
+        if config.get("force_failure_non_retryable"):
+            # Models a permanent (4xx-style) failure: fail fast, never retry.
+            msg = "Simulated non-retryable provider failure"
+            raise AIServiceError(msg, retryable=False)
         if config.get("simulate_latency"):
             latency_ms = min(int(config.get("max_latency_ms", 0)), 1000)
             time.sleep(latency_ms / 1000)
