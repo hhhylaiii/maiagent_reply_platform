@@ -38,6 +38,10 @@ Admin 稽核對話與管理場景設定。
 - **多模型路由**：場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，
   權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
   （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
+- **可切換回覆來源（Ollama / 模擬）**：以 `AI_PROVIDER` 環境變數切換回覆來源——`auto`（預設）
+  偵測本機 Ollama 在線且有指定模型時用真實 LLM，否則回退模擬回覆；`ollama` / `simulated`
+  可強制指定。偵測結果會快取，連線 / 逾時 / 無模型情境安全回退或標記失敗，不卡 `pending`，
+  且不影響既有 API 契約（#24）。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
 - **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
 - **可觀測性**：可抽換 metrics seam 發送回覆延遲 / 狀態 / queue 積壓 / 失敗率，並由 beat 任務
   做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。
@@ -142,6 +146,29 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 
 完整使用說明（多輪對話、過濾、場景管理、Admin 操作）見
 [產品使用說明](docs/product/user-guide.md)；端點契約見 [API 參考](docs/product/api-reference.md)。
+
+### 啟用本機 Ollama 回覆（選用）
+
+預設 `AI_PROVIDER=auto`：偵測到本機 [Ollama](https://ollama.com) 在線且已拉取指定模型時，
+改用真實 LLM 產生回覆；否則自動回退模擬回覆。要啟用真實回覆：
+
+```bash
+ollama serve            # 啟動本機服務（預設 http://localhost:11434）
+ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型
+```
+
+於 `.envs/.local/.django` 覆寫（皆有預設值，通常不需更動）：
+
+| 變數 | 預設 | 說明 |
+|------|------|------|
+| `AI_PROVIDER` | `auto` | `auto` / `ollama`（強制真實）/ `simulated`（強制模擬） |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama HTTP API 位址 |
+| `OLLAMA_MODEL` | `llama3.2` | 使用的模型名稱 |
+| `OLLAMA_TIMEOUT` | `30.0` | 生成請求逾時（秒），低於 Celery soft time limit |
+| `OLLAMA_PROBE_TIMEOUT` / `OLLAMA_PROBE_TTL` | `2.0` / `60.0` | `auto` 模式偵測逾時與結果快取秒數 |
+
+> Docker 容器內存取宿主機的 Ollama 時，`OLLAMA_BASE_URL` 需改用
+> `http://host.docker.internal:11434`。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
 
 ## API 端點總覽
 
