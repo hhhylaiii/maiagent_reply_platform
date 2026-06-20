@@ -151,7 +151,9 @@ SOURCE_SIMULATED = "simulated"
 
 # HTTP status boundaries used to classify an Ollama failure as retryable. 5xx and
 # 429 are transient (worth a backoff retry); other 4xx are permanent config errors
-# (e.g. model not pulled) that should fail fast.
+# (e.g. model not pulled) that should fail fast. ``_HTTP_ERROR_FLOOR`` is the first
+# non-success status the probe treats as unreachable.
+_HTTP_ERROR_FLOOR = 400
 _HTTP_TOO_MANY_REQUESTS = 429
 _HTTP_SERVER_ERROR_FLOOR = 500
 
@@ -251,10 +253,15 @@ def ollama_available() -> bool:
         checked_at = _probe_cache["checked_at"]
         if checked_at and now - checked_at < ttl:
             return bool(_probe_cache["available"])
-        available = _probe_ollama()
-        _probe_cache["checked_at"] = now
+
+    # Probe outside the lock so concurrent callers don't serialize on network I/O.
+    # A brief race may run the probe twice; the result is idempotent, so storing
+    # the latest is fine.
+    available = _probe_ollama()
+    with _probe_lock:
+        _probe_cache["checked_at"] = time.monotonic()
         _probe_cache["available"] = available
-        return available
+    return available
 
 
 def _probe_ollama() -> bool:
@@ -264,7 +271,7 @@ def _probe_ollama() -> bool:
     url = f"{base_url}/api/tags"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response:  # noqa: S310
-            if response.status != 200:  # noqa: PLR2004 - HTTP OK is self-explanatory
+            if response.status >= _HTTP_ERROR_FLOOR:
                 return False
             payload = json.loads(response.read())
     except urllib.error.URLError, TimeoutError, OSError, ValueError:
