@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -29,6 +29,29 @@ describe("MessageInput", () => {
     await user.click(screen.getByRole("button", { name: "Send" }));
 
     expect(onSend).toHaveBeenCalledWith("hello world");
+    expect(textarea).toHaveValue("");
+  });
+
+  it("does not submit on Enter while an IME composition is in progress", () => {
+    const onSend = vi.fn();
+    render(<MessageInput onSend={onSend} />);
+
+    const textarea = screen.getByLabelText("Message");
+    // Simulate composing Chinese via an IME: the Enter that confirms the
+    // candidate must not send the message (it would clear the field mid-compose
+    // and leave the committed text stranded).
+    fireEvent.compositionStart(textarea);
+    fireEvent.change(textarea, { target: { value: "你好" } });
+    fireEvent.keyDown(textarea, { key: "Enter", isComposing: true });
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("你好");
+
+    // Once composition ends, a real Enter submits and clears the field.
+    fireEvent.compositionEnd(textarea);
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(onSend).toHaveBeenCalledWith("你好");
     expect(textarea).toHaveValue("");
   });
 
