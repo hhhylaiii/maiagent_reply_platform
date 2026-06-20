@@ -45,7 +45,7 @@ maiagent_reply_platform/conversations/
 | `api/throttling.py` | 提交端點 burst / sustained 雙層限流、讀取端點獨立額度、tier 擴充點 |
 | `tasks.py` | 重試 / 失敗政策與狀態轉換（薄、可單元測試） |
 | `services/reply.py` | 編排：建 prompt、呼叫 provider、附加 assistant 訊息（於 `metadata` 記錄實際模型） |
-| `services/ai_client.py` | provider 協定、registry（name→class）與 `default`/`weighted`/`fallback` 路由；`get_provider` 依 `config.routing` 選 provider |
+| `services/ai_client.py` | provider 協定、registry（name→class）與 `default`/`weighted`/`fallback` 路由；`get_provider` 先依 `AI_PROVIDER` 選來源（`auto`/`ollama`/`simulated`，含快取探測的 `OllamaReplyProvider`，#24），再依 `config.routing` 選 provider |
 | `services/config_validation.py` | routing config 驗證器（中性 `ValueError`），序列化器與 Admin form 共用以一致把關 |
 | `admin.py` | 業務人員稽核與場景管理（`ScenarioAdminForm` 對 routing 做同等驗證） |
 
@@ -139,7 +139,8 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 ## 9. 已知限制
 
 - 回覆採輪詢取回（即時推播延後，OPT-001）。
-- 外部 AI 為模擬實作（整合邊界已設計為可替換）。
+- 外部 AI 預設為模擬，亦可切換本機 Ollama 真實 LLM（#24）；雲端商用模型 SDK 的整合邊界
+  仍保留可替換（`get_provider` 縫 + `PROVIDER_REGISTRY`）。
 - 任務指標已以結構化日誌 seam 發送並具失敗率告警（#20）；分散式追蹤（tracing）仍待補（OPT-004）。
 
 ## 10. 前端（解耦 SPA）

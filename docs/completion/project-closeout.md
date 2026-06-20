@@ -16,8 +16,10 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 - **OPT-003 / FR-017** 對話提交與讀取端點 per-user 流量限制
 
 附加挑戰於核心交付後，循預留的擴充縫低成本落地：**P4 多模型路由（#17 / FR-015）** 與
-**P5 全文檢索（#16 / FR-016）** 皆已交付。其餘優化項以 GitHub Issue 治理
-（見 [governance/backlog.md](../governance/backlog.md)）。
+**P5 全文檢索（#16 / FR-016）** 皆已交付。另於 `get_provider` 縫前加入**可切換回覆來源
+（#24）**：以 `AI_PROVIDER` 控制 `auto`/`ollama`/`simulated`，`auto` 偵測到本機 Ollama 有可用
+模型時改用真實 LLM、否則安全回退模擬，沿用既有重試 / 失敗流程且不改 API 契約。其餘優化項以
+GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）。
 
 後端 MVP 之後另**獨立交付對話前端（#25）**：`frontend/` 為解耦的 Next.js + TypeScript SPA，
 以 token 認證透過 HTTP 串接既有 DRF API，後端僅啟用 CORS（純增量、零破壞）。詳見
@@ -43,6 +45,7 @@ MaiAgent Reply Platform 後端 MVP 已完成並交付核心範圍 **P1–P3**，
 | FR-015 多模型路由 | `services/ai_client.py`（registry + 策略）、`Message.metadata` 溯源、`config_validation` 邊界驗證 | `tests/test_services.py`、`test_tasks.py`、`test_scenarios.py`、`test_admin.py` |
 | FR-016 全文檢索 | `Message.search_vector`（zhparser）+ GIN 索引、Admin 相關度搜尋 | `tests/test_models.py`、`test_admin.py` |
 | FR-017 流量限制 | `api/throttling.py` + `ConversationViewSet.get_throttles` | `tests/api/test_throttling.py` |
+| #24 可切換回覆來源 | `services/ai_client.py`（`OllamaReplyProvider` + `AI_PROVIDER` 來源切換 + 快取探測）；任務對非 `AIServiceError` 兜底落終態 | `tests/test_services.py`、`tests/test_tasks.py` |
 
 成功標準（SC-001~006）驗證集中於 `tests/test_performance.py` 與
 `tests/api/test_openapi.py`（OpenAPI 煙霧測試）。
@@ -85,7 +88,11 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | #13 | 單一預設原子性 + `config` schema 驗證 |
 | #14 | Phase 6 收尾：OpenAPI 煙霧、效能、併發測試、覆蓋率 100% |
 | #28 | OPT-003 / FR-017：對話端點 per-user 流量限制 |
+| #29 | FR-016 / #16：zhparser 全文檢索（Admin 相關度搜尋） |
+| #33 | FR-015 / #17：多 AI 模型路由與動態權重 |
+| #34 | #18 / #20：Celery 指數退避重試與回覆可觀測性 |
 | #35 | #25 解耦 Next.js 對話前端 + 後端 CORS |
+| #24 | #24：本機 Ollama LLM 回覆來源切換（偵測不到自動回退模擬） |
 
 完整歷史見 `git log` 與 GitHub PR。
 
@@ -96,17 +103,18 @@ docker compose -f docker-compose.local.yml run --rm django coverage report
 | 程式碼 | `maiagent_reply_platform/conversations/`（models / api / tasks / services / admin） |
 | 前端 (#25) | `frontend/`（Next.js + TypeScript 對話 SPA；含元件 / API client / 測試 / README） |
 | 設定接線 | `config/api_router.py`、`config/settings/`（含 #25 CORS 設定） |
-| 資料遷移 | `conversations/migrations/0001–0003` |
+| 資料遷移 | `conversations/migrations/0001–0006`（含 search_vector、metadata、observability beat 排程） |
 | 工程規格 | `specs/001-ai-auto-reply/`（spec / plan / research / data-model / quickstart / openapi） |
 | 專案文件 | `docs/`（章程 / 產品 / 維運 / 治理 / 完工五類） |
 | 容器 / 部署 | `docker-compose.{local,production,docs}.yml`、`compose/` |
 | CI | `.github/workflows/ci.yml` |
-| 已交付 / 待辦 | GitHub Issues #15–#20（#15 已交付，#16–#20 持續治理） |
+| 已交付 / 待辦 | GitHub Issues：#15 / #16 / #17 / #18 / #20 / #24 已交付，即時推播 #19 待辦 |
 
 ## 6. 已知限制與後續
 
 - 回覆採輪詢（即時推播延後，OPT-001 / #19）。
-- 外部 AI 為模擬實作（整合邊界可替換）。
+- 外部 AI 預設為模擬，亦可切換本機 Ollama 真實 LLM（#24，`AI_PROVIDER=auto|ollama|simulated`）；
+  雲端商用模型 SDK 的整合邊界仍保留可替換（`get_provider` 縫）。
 - 回覆任務指標 + 失敗率告警已交付（#20）；分散式追蹤與正式 dashboard 後端待補（OPT-004）。
 - 資料保留 / 封存政策待定義（OPT-007）。
 

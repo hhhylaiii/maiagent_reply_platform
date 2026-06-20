@@ -10,11 +10,12 @@
 | 編號 | 主題 | 類型 | 狀態 / 優先級 | GitHub Issue |
 |------|------|------|---------------|--------------|
 | OPT-003 | 提交端點流量限制（rate limiting） | 安全 | ✅ 已交付（FR-017） | [#15](https://github.com/hhhylaiii/maiagent_reply_platform/issues/15) |
-| FR-016 / P5 | 對話記錄全文檢索 | 功能（附加挑戰） | P1 | [#16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
+| FR-016 / P5 | 對話記錄全文檢索 | 功能（附加挑戰） | ✅ 已交付（FR-016） | [#16](https://github.com/hhhylaiii/maiagent_reply_platform/issues/16) |
 | FR-015 / P4 | 多 AI 模型路由與動態權重 | 功能（附加挑戰） | ✅ 已交付（#17） | [#17](https://github.com/hhhylaiii/maiagent_reply_platform/issues/17) |
-| OPT-008 | Celery 重試加指數退避（exponential backoff） | 可靠度 | P2 | [#18](https://github.com/hhhylaiii/maiagent_reply_platform/issues/18) |
+| OPT-008 | Celery 重試加指數退避（exponential backoff） | 可靠度 | ✅ 已交付（FR-008） | [#18](https://github.com/hhhylaiii/maiagent_reply_platform/issues/18) |
 | OPT-001 | 以推播取代輪詢回傳回覆 | UX / 效能 | P2 | [#19](https://github.com/hhhylaiii/maiagent_reply_platform/issues/19) |
-| OPT-004 | Admin date_hierarchy 大資料量隱憂與監控 | 技術債 / 可觀測性 | P3 | [#20](https://github.com/hhhylaiii/maiagent_reply_platform/issues/20) |
+| OPT-004 | Admin date_hierarchy 大資料量隱憂與監控 | 技術債 / 可觀測性 | ✅ 已交付 | [#20](https://github.com/hhhylaiii/maiagent_reply_platform/issues/20) |
+| OPT-009 | 本機 Ollama LLM 回覆（偵測不到自動回退模擬） | 功能 / 整合 | ✅ 已交付 | [#24](https://github.com/hhhylaiii/maiagent_reply_platform/issues/24) |
 
 > 上表的 OPT 編號沿用 `spec.md` 的「Optimization Backlog」命名；GitHub Issue 為實際追蹤與
 > 指派同事的來源。
@@ -41,6 +42,9 @@
   全抖動指數退避，並區分可重試 / 不可重試錯誤）；推播（#19）待辦。
 - **P3**：規模成長後才需處理的技術債——可觀測性（#20）已交付（reply 延遲 / 失敗率 /
   queue 積壓指標 + 失敗率告警 + `date_hierarchy` 退場條件文件）。
+- **整合**：本機 Ollama LLM 回覆（#24）已交付，於 `get_provider` 縫前加入以 `AI_PROVIDER`
+  控制的來源切換（`auto`/`ollama`/`simulated`），`auto` 偵測不到時安全回退模擬，沿用既有重試 /
+  失敗流程（FR-008），不改 API 契約。
 
 ## 4. 與架構擴充點的對應
 
@@ -53,6 +57,7 @@
 | 推播取代輪詢 | API 層加 SSE / WebSocket，生成完成後推送 | 否 |
 | 指數退避（✅ 已交付 #18） | `tasks.py` 重試迴圈加全抖動指數退避 + 錯誤分類 | 否 |
 | 可觀測性（✅ 已交付 #20） | `conversations/services/metrics.py` seam + beat 任務指標 / 告警 | 否 |
+| 本機 Ollama LLM（✅ 已交付 #24） | `get_provider` 縫前以 `AI_PROVIDER` 切換來源 + `OllamaReplyProvider` | 否 |
 
 詳見 [`data-model.md` § Notes on Extensibility](../../specs/001-ai-auto-reply/data-model.md)。
 

@@ -13,14 +13,14 @@ License: MIT
 
 MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使用者在某個**場景
 （Scenario）**下送出查詢，系統即時記錄並回傳 `pending`（不阻塞），由背景 Celery 任務
-模擬呼叫外部 AI 生成回覆並回寫對話，使用者再以**輪詢**取回結果。業務人員透過 Django
-Admin 稽核對話與管理場景設定。
+呼叫 AI 模型（可切換本機 Ollama 真實 LLM 或內建模擬回覆，#24）生成回覆並回寫對話，
+使用者再以**輪詢**取回結果。業務人員透過 Django Admin 稽核對話與管理場景設定。
 
 核心流程：
 
 ```
 使用者 ──POST 查詢──▶ API（即時落地, status=pending）──派工──▶ Celery worker
-                                                                  │ 模擬 AI 生成
+                                                                  │ AI 生成（Ollama / 模擬）
 使用者 ◀──輪詢取回（status=completed + 回覆）──── API ◀──回寫──────┘
 ```
 
@@ -275,9 +275,9 @@ CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基�
 
 ## 待辦與後續
 
-附加挑戰與優化項目已開立 GitHub Issues #15–#20：流量限制（#15）、全文檢索（#16）、
-多模型路由（#17）、指數退避（#18）與可觀測性（#20）皆已交付，即時推播（#19）待辦；
-詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
+附加挑戰與優化項目已開立 GitHub Issues：流量限制（#15）、全文檢索（#16）、多模型路由
+（#17）、指數退避（#18）、可觀測性（#20）與本機 Ollama LLM 回覆（#24）皆已交付，
+即時推播（#19）待辦；詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
 
 ## License
 

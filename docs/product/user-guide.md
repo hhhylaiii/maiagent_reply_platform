@@ -12,7 +12,7 @@ MaiAgent Reply Platform 是一個生成式 AI 自動回覆後端。核心流程�
 
 1. 使用者在某個**場景（Scenario）**下送出查詢。
 2. 系統即時記錄查詢並回傳 `pending` 狀態（不阻塞）。
-3. 背景 Celery 任務模擬呼叫 AI，生成回覆並回寫對話。
+3. 背景 Celery 任務呼叫 AI（本機 Ollama 真實 LLM 或內建模擬回覆，視 `AI_PROVIDER` 而定）生成回覆並回寫對話。
 4. 使用者**輪詢**對話端點，待狀態轉為 `completed` 即可取得回覆。
 
 對話狀態機：
@@ -197,7 +197,9 @@ curl http://localhost:8000/api/scenarios/ \
 - **權重即時生效**：透過此頁的場景編輯或 API 調整 `weight` 後，新查詢立即依新權重路由，**不需重新部署**。
 - **可追溯**：每則回覆會在 `Message.metadata.model_name` 記錄實際使用的模型，供事後分析路由效果。
 
-> 真實模型尚未接上前，所有 provider 由模擬實作服務並以各自名稱標示，路由行為仍可端到端驗證。
+> 模擬來源下，所有 provider 由模擬實作服務並以各自名稱標示，路由行為可端到端驗證。本機
+> Ollama 來源（`AI_PROVIDER=auto|ollama`，#24）啟用時改用真實 LLM，此時統一使用設定的 Ollama
+> 模型、略過上述場景路由；雲端商用模型 SDK 仍可於 `get_provider` 縫後替換。
 
 ## 5. 互動式 API 文件
 
