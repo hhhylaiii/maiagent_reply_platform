@@ -17,8 +17,8 @@ export function MessageBubble({ role, content }: MessageBubbleProps) {
       <div
         className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-4 py-2 text-sm ${
           isUser
-            ? "bg-indigo-600 text-white"
-            : "bg-white text-slate-800 shadow-sm ring-1 ring-slate-200"
+            ? "bg-white text-neutral-900"
+            : "bg-neutral-900 text-neutral-100 ring-1 ring-neutral-800"
         }`}
       >
         {content}

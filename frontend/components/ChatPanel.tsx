@@ -72,21 +72,21 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
             type="button"
             onClick={handleNewConversation}
             disabled={conversationId === null}
-            className="rounded-lg border border-slate-300 px-3 py-1 text-sm text-slate-600 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg border border-neutral-800 px-3 py-1 text-sm text-neutral-300 transition hover:bg-neutral-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             New chat
           </button>
           <button
             type="button"
             onClick={onLogout}
-            className="rounded-lg px-3 py-1 text-sm text-slate-500 transition hover:text-slate-800"
+            className="rounded-lg px-3 py-1 text-sm text-neutral-500 transition hover:text-neutral-200"
           >
             Sign out
           </button>
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto rounded-2xl bg-slate-100 p-4">
+      <div className="flex-1 overflow-y-auto rounded-2xl border border-neutral-900 bg-neutral-950 p-4">
         <MessageList
           messages={conversation?.messages ?? []}
           thinking={thinking}
@@ -95,7 +95,7 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
         {status === "failed" && (
           <p
             role="alert"
-            className="mt-3 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700 ring-1 ring-red-200"
+            className="mt-3 rounded-xl bg-red-950/40 px-4 py-2 text-sm text-red-300 ring-1 ring-red-900"
           >
             Sorry, something went wrong generating a reply. Please try again.
           </p>
@@ -104,7 +104,7 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
         {timedOut && (
           <p
             role="alert"
-            className="mt-3 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-700 ring-1 ring-amber-200"
+            className="mt-3 rounded-xl bg-amber-950/40 px-4 py-2 text-sm text-amber-300 ring-1 ring-amber-900"
           >
             This is taking longer than expected. Please try again in a moment.
           </p>
@@ -113,7 +113,7 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
         {sendMutation.isError && (
           <p
             role="alert"
-            className="mt-3 rounded-xl bg-red-50 px-4 py-2 text-sm text-red-700 ring-1 ring-red-200"
+            className="mt-3 rounded-xl bg-red-950/40 px-4 py-2 text-sm text-red-300 ring-1 ring-red-900"
           >
             Could not send your message. Please try again.
           </p>

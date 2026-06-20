@@ -11,7 +11,7 @@ interface MessageListProps {
 export function MessageList({ messages, thinking = false }: MessageListProps) {
   if (messages.length === 0 && !thinking) {
     return (
-      <p className="py-8 text-center text-sm text-slate-400">
+      <p className="py-8 text-center text-sm text-neutral-500">
         Send a message to start the conversation.
       </p>
     );
@@ -32,7 +32,7 @@ export function MessageList({ messages, thinking = false }: MessageListProps) {
           className="flex justify-start"
           aria-live="polite"
         >
-          <div className="rounded-2xl bg-white px-4 py-2 text-sm text-slate-400 shadow-sm ring-1 ring-slate-200">
+          <div className="rounded-2xl bg-neutral-900 px-4 py-2 text-sm text-neutral-500 ring-1 ring-neutral-800">
             Thinking…
           </div>
         </div>
