@@ -18,6 +18,12 @@ REDIS_URL=redis://redis:6379/0
 # DRF_THROTTLE_SUBMIT_SUSTAINED_PREMIUM=500/hour
 # DRF_THROTTLE_READ_PREMIUM=240/min
 
+# CORS (decoupled SPA frontend, issue #25)
+# ------------------------------------------------------------------------------
+# Comma-separated list of allowed frontend origins. Local dev defaults to the
+# Next.js dev server, so this only needs setting to override that default.
+# DJANGO_CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
 # Celery
 # ------------------------------------------------------------------------------
 

@@ -377,6 +377,12 @@ CONVERSATION_THROTTLES = {
 
 # django-cors-headers - https://github.com/adamchainz/django-cors-headers#setup
 CORS_URLS_REGEX = r"^/api/.*$"
+# Allowed origins for the decoupled SPA frontend (issue #25). Listed explicitly
+# (never a wildcard) and supplied per environment via the env var below. The
+# frontend authenticates with a DRF token in the Authorization header, so it
+# does not rely on cookies; credentials stay disabled.
+CORS_ALLOWED_ORIGINS = env.list("DJANGO_CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_CREDENTIALS = False
 
 # By Default swagger ui is available only to admin user(s). You can change permission classes to change that
 # See more configuration options at https://drf-spectacular.readthedocs.io/en/latest/settings.html#settings
