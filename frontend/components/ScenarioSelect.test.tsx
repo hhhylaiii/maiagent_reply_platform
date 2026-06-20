@@ -47,6 +47,19 @@ describe("ScenarioSelect", () => {
     expect(screen.getByRole("option", { name: "General" })).toBeInTheDocument();
   });
 
+  it("hides the backend default scenario to avoid a duplicate option", async () => {
+    listScenariosMock.mockResolvedValue([
+      scenario("default", "Default"),
+      scenario("support", "Customer support"),
+    ]);
+
+    renderWithClient(<ScenarioSelect value="" onChange={vi.fn()} />);
+    await screen.findByRole("option", { name: "Customer support" });
+
+    // Only the built-in empty option should carry the "Default" label.
+    expect(screen.getAllByRole("option", { name: "Default" })).toHaveLength(1);
+  });
+
   it("reports the chosen scenario slug", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
