@@ -101,4 +101,32 @@ describe("useConversation", () => {
     // Without the reset it would have stopped at MAX_POLL_ATTEMPTS + 1.
     expect(getMock.mock.calls.length).toBeGreaterThan(MAX_POLL_ATTEMPTS + 1);
   });
+
+  it("flags a timeout only once polling gives up at the cap", async () => {
+    getMock.mockResolvedValue(conversation("pending", "frozen"));
+
+    const { result } = renderHook(() => useConversation("c1"), { wrapper });
+
+    await waitFor(() => expect(result.current.timedOut).toBe(true));
+    // The timeout is a genuine give-up, not a terminal state.
+    expect(isTerminal(result.current.data?.status)).toBe(false);
+  });
+
+  it("never flags a timeout while replies keep arriving", async () => {
+    let n = 0;
+    getMock.mockImplementation(async () => {
+      n += 1;
+      // A healthy multi-poll reply: advances for a while, then completes. The
+      // idle gaps between polls must not be mistaken for a give-up (the bug).
+      if (n >= MAX_POLL_ATTEMPTS + 3) {
+        return conversation("completed", `t${n}`);
+      }
+      return conversation("pending", `t${n}`);
+    });
+
+    const { result } = renderHook(() => useConversation("c1"), { wrapper });
+
+    await waitFor(() => expect(result.current.data?.status).toBe("completed"));
+    expect(result.current.timedOut).toBe(false);
+  });
 });

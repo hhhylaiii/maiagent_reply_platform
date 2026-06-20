@@ -49,12 +49,9 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
 
   const status = conversation?.status;
   const settled = isTerminal(status);
-  // Polling stops (fetchStatus idle) while still non-terminal only when the
-  // poll cap was reached — surface that instead of an endless spinner.
-  const timedOut =
-    conversation !== undefined &&
-    !settled &&
-    conversationQuery.fetchStatus === "idle";
+  // The hook flags a timeout only when polling actually gave up at the cap, so
+  // a reply still in flight (idle between polls) keeps showing "thinking".
+  const timedOut = conversation !== undefined && !settled && conversationQuery.timedOut;
   const thinking = conversation !== undefined && !settled && !timedOut;
   const busy = sendMutation.isPending || thinking;
 
