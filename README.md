@@ -29,27 +29,18 @@ MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使
 
 ### 主要特性
 
-- **非同步回覆**：提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成；可重試失敗以全抖動
-  指數退避重試、不可重試錯誤快速失敗，終態落 `failed`（FR-008 / #18）。
-- **彈性資料模型**：`Scenario` + `Conversation` + `Message`（附加式，支援多輪對話）。
-- **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
-- **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
-  讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。
-- **場景風格化**：每個場景以 `config.system_prompt` 設定角色（persona）驅動回覆風格——Ollama 來源時
-  帶入 `/api/generate` 的 `system` 欄位，模擬來源時可用 `config.simulated_reply` 回傳固定答覆。內建三個
-  場景：`default`（親切助理）/ `customer-support`（專業客服）/ `technical`（技術精簡），由遷移
-  `0007_scenario_style_personas` 種入。
-- **多模型路由**：場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，
-  權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
-  （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
-- **可切換回覆來源（Ollama / 模擬）**：以 `AI_PROVIDER` 環境變數切換回覆來源——`auto`（預設）
-  偵測本機 Ollama 在線且有指定模型時用真實 LLM，否則回退模擬回覆；`ollama` / `simulated`
-  可強制指定。偵測結果會快取，連線 / 逾時 / 無模型情境安全回退或標記失敗，不卡 `pending`，
-  且不影響既有 API 契約（#24）。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
-- **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
-- **可觀測性**：可抽換 metrics seam 發送回覆延遲 / 狀態 / queue 積壓 / 失敗率，並由 beat 任務
-  做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。
-- **自動 API 文件**：drf-spectacular 產生 OpenAPI schema 與 Swagger UI。
+| 特性 | 說明 |
+|------|------|
+| **非同步回覆** | 提交不阻塞（SC-001 < 1 秒），回覆由 Celery 背景生成；可重試失敗以全抖動指數退避重試、不可重試錯誤快速失敗，終態落 `failed`（FR-008 / #18）。 |
+| **彈性資料模型** | `Scenario` + `Conversation` + `Message`（附加式，支援多輪對話）。 |
+| **安全設計** | 全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。 |
+| **流量限制** | 提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。 |
+| **場景風格化** | 每個場景以 `config.system_prompt` 設定角色（persona）驅動回覆風格——Ollama 來源時帶入 `/api/generate` 的 `system` 欄位，模擬來源時可用 `config.simulated_reply` 回傳固定答覆。內建三個場景：`default`（親切助理）/ `customer-support`（專業客服）/ `technical`（技術精簡），由遷移 `0007_scenario_style_personas` 種入。 |
+| **多模型路由** | 場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型（FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。 |
+| **可切換回覆來源（Ollama / 模擬）** | 以 `AI_PROVIDER` 環境變數切換回覆來源——`auto`（預設）偵測本機 Ollama 在線且有指定模型時用真實 LLM，否則回退模擬回覆；`ollama` / `simulated` 可強制指定。偵測結果會快取，連線 / 逾時 / 無模型情境安全回退或標記失敗，不卡 `pending`，且不影響既有 API 契約（#24）。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。 |
+| **業務管理介面** | Django Admin 提供對話稽核與場景設定管理。 |
+| **可觀測性** | 可抽換 metrics seam 發送回覆延遲 / 狀態 / queue 積壓 / 失敗率，並由 beat 任務做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。 |
+| **自動 API 文件** | drf-spectacular 產生 OpenAPI schema 與 Swagger UI。 |
 
 ---
 
@@ -58,16 +49,15 @@ MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使
 本專案自 `cookiecutter-django` 範本衍生，完成考題**四項核心需求**，並額外交付**兩項附加挑戰**
 與「**列出可優化項目 + 模擬開 Ticket**」交付物。下表對照考題要求與實際實作，方便快速審核。
 
-| 考題要求 | 本專案實作 | 主要位置 |
-|---|---|---|
-| **① 對話管理 model**（使用者 / 狀態 / 時間戳 / 內容） | `Scenario` / `Conversation` / `Message` 三層模型；`Conversation` 用 UUID 主鍵 + 狀態機 + 時間戳，`Message` 以附加式（append-only）支援多輪對話，並記錄每則回覆使用的模型 | [`conversations/models.py`](maiagent_reply_platform/conversations/models.py) |
-| **② AI 自動回覆流程**（先記錄 → 非同步呼叫 → 回寫 → API 取回） | 提交先即時落地（`pending`），`transaction.on_commit` 派發 Celery 任務 → 服務層呼叫 AI provider 生成回覆 → 回寫並轉 `completed`；前端以輪詢取回 | [`tasks.py`](maiagent_reply_platform/conversations/tasks.py) · [`services/reply.py`](maiagent_reply_platform/conversations/services/reply.py) |
-| **③ API + 管理介面**（提交 / 查詢 / 更新場景 + Admin） | DRF `ConversationViewSet`（提交、列表、輪詢、追加、刪除）與 `ScenarioViewSet`（CRUD）；Django Admin 提供對話稽核（唯讀訊息 inline）與場景管理 | [`api/views.py`](maiagent_reply_platform/conversations/api/views.py) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
-| **③ 安全性與效能** | 全端點需認證、對話依擁有權隔離（他人對話回 404）、UUID 防枚舉、內部錯誤不外露（FR-014）；雙層流量限制（FR-017）、`select_related` / `prefetch_related`、輕量列表序列化器、DB 索引 + GIN | [`api/serializers.py`](maiagent_reply_platform/conversations/api/serializers.py) · [`api/throttling.py`](maiagent_reply_platform/conversations/api/throttling.py) |
-| **④ 可擴充性**（未來接更多模型 / 路由） | `ReplyProvider` Protocol + `get_provider(scenario)` 抽象縫 + `PROVIDER_REGISTRY`，新模型只需註冊不需改核心；錯誤處理區分可重試 / 不可重試並指數退避 | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
-| **附加挑戰①** 進階搜尋（全文檢索） | `Message.search_vector`（zhparser 中文分詞）+ GIN 索引 + DB 觸發器自動維護；Admin 以 `SearchRank` 排序關鍵字搜尋（#16） | [`migrations/0004_*`](maiagent_reply_platform/conversations/migrations/) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
-| **附加挑戰②** 多 AI 模型支持（動態權重路由） | `default` / `weighted` / `fallback` 策略，權重經 API / Admin 即時調整免重啟，回覆記錄實際模型（#17） | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
-| **可優化項目 + 模擬開 Ticket** | 優化待辦治理文件 + 實際 GitHub Issues（#15–#27），含類型 / 優先級 / 指派對象 | [`docs/governance/backlog.md`](docs/governance/backlog.md) |
+| 類別 | 考題要求 | 本專案實作 | 主要位置 |
+|---|---|---|---|
+| 核心需求 1 | **對話管理 model**（使用者 / 狀態 / 時間戳 / 內容） | `Scenario` / `Conversation` / `Message` 三層模型；`Conversation` 用 UUID 主鍵 + 狀態機 + 時間戳，`Message` 以附加式（append-only）支援多輪對話，並記錄每則回覆使用的模型 | [`conversations/models.py`](maiagent_reply_platform/conversations/models.py) |
+| 核心需求 2 | **AI 自動回覆流程**（先記錄 → 非同步呼叫 → 回寫 → API 取回） | 提交先即時落地（`pending`），`transaction.on_commit` 派發 Celery 任務 → 服務層呼叫 AI provider 生成回覆 → 回寫並轉 `completed`；前端以輪詢取回 | [`tasks.py`](maiagent_reply_platform/conversations/tasks.py) · [`services/reply.py`](maiagent_reply_platform/conversations/services/reply.py) |
+| 核心需求 3 | **API + 管理介面 + 安全性與效能**（提交 / 查詢 / 更新場景 + Admin） | DRF `ConversationViewSet`（提交、列表、輪詢、追加、刪除）與 `ScenarioViewSet`（CRUD）；Django Admin 提供對話稽核（唯讀訊息 inline）與場景管理。安全：全端點需認證、對話依擁有權隔離（他人對話回 404）、UUID 防枚舉、內部錯誤不外露（FR-014）；效能：雙層流量限制（FR-017）、`select_related` / `prefetch_related`、輕量列表序列化器、DB 索引 + GIN | [`api/views.py`](maiagent_reply_platform/conversations/api/views.py) · [`api/throttling.py`](maiagent_reply_platform/conversations/api/throttling.py) |
+| 核心需求 4 | **可擴充性**（未來接更多模型 / 路由） | `ReplyProvider` Protocol + `get_provider(scenario)` 抽象縫 + `PROVIDER_REGISTRY`，新模型只需註冊不需改核心；錯誤處理區分可重試 / 不可重試並指數退避 | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| 附加挑戰 1 | **進階搜尋**（全文檢索） | `Message.search_vector`（zhparser 中文分詞）+ GIN 索引 + DB 觸發器自動維護；Admin 以 `SearchRank` 排序關鍵字搜尋（#16） | [`migrations/0004_*`](maiagent_reply_platform/conversations/migrations/) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
+| 附加挑戰 2 | **多 AI 模型支持**（動態權重路由） | `default` / `weighted` / `fallback` 策略，權重經 API / Admin 即時調整免重啟，回覆記錄實際模型（#17） | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| 交付物 | **可優化項目 + 模擬開 Ticket** | 優化待辦治理文件 + 實際 GitHub Issues（#15–#27），含類型 / 優先級 / 指派對象 | [`docs/governance/backlog.md`](docs/governance/backlog.md) |
 
 > 工程實作以 PR / PR Review 流程進行（呼應考題「多人協作」情境）；每個功能對應一張 Issue 與一支
 > 分支，附加挑戰與優化項目皆獨立開單追蹤。測試涵蓋模型、服務、非同步任務、API、Admin、併發與
