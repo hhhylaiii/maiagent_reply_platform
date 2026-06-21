@@ -34,6 +34,8 @@ pending ──任務開始──▶ processing ──回覆寫入──▶ compl
 3. 由下拉選單**選擇場景**（來自 `/api/scenarios/`，可不選用後端預設）。
 4. 輸入訊息送出後顯示「Thinking…」，前端每約 1.5 秒輪詢直到回覆 `completed`／`failed`，
    並以對話氣泡呈現 user／assistant 訊息。`failed` 會顯示友善錯誤訊息（不外露內部細節，FR-014）。
+5. 左側**對話清單側邊欄**保留歷史對話，可點選重新開啟；每筆可在確認後刪除（硬刪除，連帶
+   移除訊息）。刪除當前開啟的對話會自動回到全新對話。
 
 > 前端與後端為不同來源，需後端以 `DJANGO_CORS_ALLOWED_ORIGINS` 允許前端來源（本地預設已允許
 > `http://localhost:3000`）。前端以 token（非 cookie）認證，故 `CORS_ALLOW_CREDENTIALS=False`。
@@ -136,7 +138,17 @@ curl "http://localhost:8000/api/conversations/?status=completed&page=1" \
 - 支援過濾參數：`status`、`scenario`（slug）。
 - 分頁：每頁 20 筆（`page` 參數翻頁）。
 
-### 3.6 查看場景
+### 3.6 刪除對話
+
+```bash
+curl -X DELETE http://localhost:8000/api/conversations/<id>/ \
+  -H "Authorization: Token <your-token>"
+```
+
+- 成功回 `204 No Content`；為**硬刪除**，連帶移除該對話的所有訊息。
+- 只能刪除**自己**的對話；刪他人或不存在的對話回 `404`。
+
+### 3.7 查看場景
 
 ```bash
 curl http://localhost:8000/api/scenarios/ \

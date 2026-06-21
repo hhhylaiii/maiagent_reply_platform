@@ -151,6 +151,7 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 | GET | `/api/conversations/` | 列出自己的對話（可過濾、分頁） | 已認證 |
 | GET | `/api/conversations/{id}/` | 輪詢狀態與訊息 | 擁有者 |
 | POST | `/api/conversations/{id}/messages/` | 追加一輪查詢 | 擁有者 |
+| DELETE | `/api/conversations/{id}/` | 刪除對話（硬刪除，連帶移除訊息） | 擁有者 |
 | GET | `/api/scenarios/` | 列出啟用中場景 | 已認證 |
 | POST | `/api/scenarios/` | 建立場景 | staff |
 | GET/PATCH | `/api/scenarios/{slug}/` | 檢視 / 更新場景 | 讀：已認證 / 寫：staff |
@@ -169,6 +170,8 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
   `Authorization: Token <token>`），不依賴同源 session/CSRF。
 - **對話**：登入 → 選場景（來自 `/api/scenarios/`，可不選用預設）→ 送出訊息 → 顯示
   「思考中」並以約 1.5 秒間隔輪詢至 `completed`／`failed`（輪詢設次數上限避免打爆後端）。
+- **對話清單側邊欄**：左側列出歷史對話，可重新開啟舊對話，或經確認後刪除（呼叫
+  `DELETE /api/conversations/{id}/`）；刪除當前開啟的對話會自動回到全新對話。
 - **錯誤處理**：`failed` 顯示友善訊息，不外露內部細節（呼應 FR-014）。
 - **資料層**：TanStack Query 管理請求／輪詢／快取；Tailwind v4 樣式；Vitest + Testing
   Library 元件測試。
