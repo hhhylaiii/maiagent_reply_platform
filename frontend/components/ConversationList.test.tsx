@@ -62,7 +62,11 @@ describe("ConversationList", () => {
     );
 
     await screen.findByText("How do I reset my password?");
-    await userEvent.click(screen.getByRole("button", { name: /reset my password/i }));
+    // Exact name targets the select button; the delete control's accessible
+    // name ("Delete conversation: …") would otherwise also match a substring.
+    await userEvent.click(
+      screen.getByRole("button", { name: "How do I reset my password?" }),
+    );
 
     expect(onSelect).toHaveBeenCalledWith("abc");
   });
@@ -74,7 +78,9 @@ describe("ConversationList", () => {
       <ConversationList selectedId="abc" onSelect={vi.fn()} />,
     );
 
-    const item = await screen.findByRole("button", { name: /reset my password/i });
+    const item = await screen.findByRole("button", {
+      name: "How do I reset my password?",
+    });
     expect(item).toHaveAttribute("aria-current", "true");
   });
 

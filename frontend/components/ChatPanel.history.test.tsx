@@ -87,9 +87,10 @@ describe("ChatPanel conversation history", () => {
     const user = userEvent.setup();
     renderWithClient(<ChatPanel onLogout={vi.fn()} />);
 
-    // The past conversation shows up in the sidebar.
+    // The past conversation shows up in the sidebar. Exact name targets the
+    // select button (the delete control reads "Delete conversation: …").
     const sidebarItem = await screen.findByRole("button", {
-      name: /Past question/i,
+      name: "Past question",
     });
     await user.click(sidebarItem);
 
@@ -104,7 +105,7 @@ describe("ChatPanel conversation history", () => {
 
     // Open the past conversation so New chat becomes enabled.
     await user.click(
-      await screen.findByRole("button", { name: /Past question/i }),
+      await screen.findByRole("button", { name: "Past question" }),
     );
     await screen.findByText("Reopened transcript reply");
 
@@ -116,7 +117,7 @@ describe("ChatPanel conversation history", () => {
       expect(screen.queryByText("Reopened transcript reply")).not.toBeInTheDocument(),
     );
     expect(
-      screen.getByRole("button", { name: /Past question/i }),
+      screen.getByRole("button", { name: "Past question" }),
     ).toBeInTheDocument();
   });
 });

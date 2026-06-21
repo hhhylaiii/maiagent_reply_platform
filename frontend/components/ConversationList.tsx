@@ -127,6 +127,9 @@ export function ConversationList({
               type="button"
               onClick={() => onSelect(item.id)}
               aria-current={selected ? "true" : undefined}
+              // Explicit label so the accessible name is just the title, not the
+              // concatenation of every child span (preview, status, timestamp).
+              aria-label={title}
               className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2 text-left"
             >
               <span className="truncate text-sm text-neutral-200">{title}</span>
@@ -146,12 +149,28 @@ export function ConversationList({
             <button
               type="button"
               onClick={() => handleDelete(item.id, title)}
-              disabled={deleteMutation.isPending}
-              aria-label="Delete conversation"
+              // Scope the disabled state to the row actually being deleted, so a
+              // pending delete doesn't grey out every other row's control.
+              disabled={
+                deleteMutation.isPending && deleteMutation.variables === item.id
+              }
+              // Per-item label names which conversation this removes, for screen
+              // readers (the visible glyph is decorative, hence aria-hidden).
+              aria-label={`Delete conversation: ${title}`}
               title="Delete conversation"
-              className="mr-1 shrink-0 rounded-md px-2 py-1 text-sm text-neutral-600 opacity-0 transition hover:bg-red-950/40 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+              className="mr-1 shrink-0 rounded-md px-2 py-1 text-neutral-600 opacity-0 transition hover:bg-red-950/40 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              ✕
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 14 14"
+                className="h-3.5 w-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              >
+                <path d="M3 3l8 8M11 3l-8 8" />
+              </svg>
             </button>
           </div>
         );
