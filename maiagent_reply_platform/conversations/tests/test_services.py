@@ -55,6 +55,31 @@ class TestSimulatedReplyProvider:
             )
         assert exc_info.value.retryable is False
 
+    def test_simulated_reply_returns_fixed_canned_answer(self):
+        # When a scenario carries a fixed ``simulated_reply``, the simulated
+        # provider returns it verbatim so each scenario shows a distinct, stable
+        # style even when no LLM is available.
+        canned = "Thanks for reaching out — here is how to reset your password."
+        reply = ai_client.SimulatedReplyProvider().generate(
+            "anything the user typed",
+            {"simulated_reply": canned, "system_prompt": "ignored here"},
+        )
+        assert reply == canned
+
+    def test_blank_simulated_reply_falls_back_to_echo(self):
+        reply = ai_client.SimulatedReplyProvider().generate(
+            "hello world",
+            {"simulated_reply": "   ", "model_name": "m1"},
+        )
+        assert "hello world" in reply
+
+    def test_force_failure_wins_over_simulated_reply(self):
+        with pytest.raises(ai_client.AIServiceError):
+            ai_client.SimulatedReplyProvider().generate(
+                "x",
+                {"simulated_reply": "canned", "force_failure": True},
+            )
+
     def test_simulate_latency_exercises_delay_branch(self):
         # A 1ms cap keeps the test fast while covering the latency path.
         reply = ai_client.SimulatedReplyProvider().generate(

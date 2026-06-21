@@ -5,7 +5,11 @@ from django.db import migrations
 # Three canonical scenarios, each with a distinct ``system_prompt`` persona so a
 # real model (e.g. local Ollama) produces a recognizably different reply style per
 # scenario. The persona is forwarded to Ollama's ``system`` field by
-# ``OllamaReplyProvider`` and prefixed onto the echo by the simulated provider.
+# ``OllamaReplyProvider``.
+#
+# Each scenario also carries a fixed ``simulated_reply`` returned verbatim by the
+# simulated provider, so the three styles stay visible even when no LLM is
+# available (``AI_PROVIDER`` falls back to simulated).
 #
 # ``model_name`` stays ``simulated-v1`` so the simulated fallback remains traceable
 # when Ollama is unavailable; the active model under Ollama is settings-driven
@@ -27,6 +31,10 @@ STYLE_SCENARIOS = [
                 "simple everyday language, and stay encouraging and helpful. "
                 "Always answer in the same language as the user."
             ),
+            "simulated_reply": (
+                "嗨！很高興為你服務 😊 我已經收到你的訊息了，這是模擬回覆。"
+                "等本機 LLM 啟動後，我會用更貼近你問題的內容回答你～"
+            ),
         },
     },
     {
@@ -44,6 +52,13 @@ STYLE_SCENARIOS = [
                 "step-by-step guidance. Keep a courteous, formal tone and never "
                 "blame the customer. Always answer in the same language as the user."
             ),
+            "simulated_reply": (
+                "您好，感謝您的來信，我們已收到您的問題（此為模擬回覆）。"
+                "為協助您處理，請參考以下步驟：\n"
+                "1. 確認您遇到的狀況與錯誤訊息。\n"
+                "2. 依畫面指示完成操作。\n"
+                "3. 若問題仍未解決，我們將盡快為您進一步協助。"
+            ),
         },
     },
     {
@@ -60,6 +75,12 @@ STYLE_SCENARIOS = [
                 "accurate, to-the-point answers and use bullet points where they "
                 "improve clarity. Avoid filler and pleasantries. Always answer in "
                 "the same language as the user."
+            ),
+            "simulated_reply": (
+                "（模擬回覆）重點如下：\n"
+                "- 已接收你的請求\n"
+                "- 目前為模擬模式，未連接 LLM\n"
+                "- 啟動本機模型後將回傳實際結果"
             ),
         },
     },

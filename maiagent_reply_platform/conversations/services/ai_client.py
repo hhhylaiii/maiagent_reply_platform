@@ -58,11 +58,12 @@ class ReplyProvider(Protocol):
 class SimulatedReplyProvider:
     """Deterministic-ish provider used until real models are wired in.
 
-    Honors ``config`` keys: ``model_name`` (tagged in the reply), ``system_prompt``
-    (the scenario persona, prefixed onto the echo so the active scenario stays
-    visible in the simulated path), ``max_latency_ms`` with ``simulate_latency``
-    (optional injected delay), and ``force_failure`` (raises ``AIServiceError`` to
-    exercise the failure path).
+    Honors ``config`` keys: ``simulated_reply`` (a fixed canned answer returned
+    verbatim so a scenario shows a stable style with no LLM available),
+    ``model_name`` (tagged in the reply), ``system_prompt`` (the scenario persona,
+    prefixed onto the echo so the active scenario stays visible in the simulated
+    path), ``max_latency_ms`` with ``simulate_latency`` (optional injected delay),
+    and ``force_failure`` (raises ``AIServiceError`` to exercise the failure path).
 
     A routing-supplied ``name`` takes precedence over ``config["model_name"]`` so a
     weighted/fallback split is reflected in the reply tag and recorded metadata.
@@ -86,6 +87,11 @@ class SimulatedReplyProvider:
         if config.get("simulate_latency"):
             latency_ms = min(int(config.get("max_latency_ms", 0)), 1000)
             time.sleep(latency_ms / 1000)
+        canned = config.get("simulated_reply")
+        if isinstance(canned, str) and canned.strip():
+            # A scenario can pin a fixed simulated answer so each scenario shows a
+            # stable, recognizable style even when no LLM (Ollama) is available.
+            return canned
         model_name = self._name or config.get("model_name", DEFAULT_MODEL_NAME)
         system_prompt = config.get("system_prompt", "")
         styled = (
