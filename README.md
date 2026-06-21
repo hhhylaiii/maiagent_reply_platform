@@ -295,6 +295,29 @@ CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基�
 （#17）、指數退避（#18）、可觀測性（#20）與本機 Ollama LLM 回覆（#24）皆已交付，
 即時推播（#19）待辦；詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
 
+## AI 工具使用說明
+
+依考題「開放資源」說明，本專案開發過程中使用了 AI 工具，使用方式如下：
+
+- **主力開發：Claude Code**，並掛載 [Spec Kit](https://github.com/github/spec-kit) 作為規格驅動流程。動工前先以
+  `/speckit.constitution` 訂定專案**憲章**作為所有 PR 審查的最高準則，再依
+  `specify → plan → tasks → implement` 逐步推進，所有設計落在
+  [`specs/001-ai-auto-reply/`](specs/001-ai-auto-reply/)。完整內容見
+  [`.specify/memory/constitution.md`](.specify/memory/constitution.md)，八條核心原則簡述如下：
+  - **I. MVP 優先、不過度設計**：只實作滿足需求的最小可行方案，禁止臆測性抽象與過早優化。
+  - **II. 完整可執行**：禁止 `TODO`、空 `pass`、`NotImplementedError` 等假實作，宣稱支援的路徑都必須真的能跑。
+  - **III. 尊重既有架構**：嚴格沿用 `cookiecutter-django` 的目錄結構與慣例，優先用框架原生機制，不隨意引入重量級依賴。
+  - **IV. 健壯性與安全**：函式簽章一致使用型別註解、密鑰一律走環境變數、外部呼叫顯式捕捉例外並轉成合理 HTTP 狀態碼、錯誤不外露。
+  - **V. TDD 與測試同步**：測試先行（RED→GREEN→REFACTOR）、測試衍生自需求而非實作；覆蓋率 80% 只是下限不可灌水，**修改既有測試前須經維護者明確同意**。
+  - **VI. 清晰命名與英文文件**：命名與註解用清晰英文，註解解釋「為何」而非複述「做什麼」。
+  - **VII. 設計與優化待辦文件化**：維護模組互動說明與可優化項目 backlog，延後的功能以可執行 ticket 記錄不可默默丟棄。
+  - **VIII. 文件同步**：每次變更都須評估並同步受影響的文件（OpenAPI 契約、specs、docs、README、環境變數），文件漂移視為未完成不可合併。
+- **TDD 開發**：嚴格遵循「先寫測試（RED）→ 最小實作（GREEN）→ 重構」流程，測試覆蓋率達門檻 80%。
+- **程式碼審查**：以 `/code-review` skill 對變更做 Review，檢視品質、安全與潛在風險，再決定是否提交。
+- **IDE：Antigravity IDE**，利用其提供的免費 quota 詢問不熟悉的部分，並交叉驗證 Claude Code 的判斷是否合理。
+- **Claude Code Memory 規範**：以記憶固化開發紀律——必須先寫測試、嚴守紅燈到綠燈，
+  且**任何既有測試的修改都需經本人明確同意**，避免為了過關而竄改測試（作弊行為）。
+
 ## License
 
 MIT — 見 [LICENSE](LICENSE)。
