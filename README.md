@@ -35,6 +35,10 @@ MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使
 - **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
 - **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
   讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。
+- **場景風格化**：每個場景以 `config.system_prompt` 設定角色（persona）驅動回覆風格——Ollama 來源時
+  帶入 `/api/generate` 的 `system` 欄位，模擬來源時可用 `config.simulated_reply` 回傳固定答覆。內建三個
+  場景：`default`（親切助理）/ `customer-support`（專業客服）/ `technical`（技術精簡），由遷移
+  `0007_scenario_style_personas` 種入。
 - **多模型路由**：場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，
   權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
   （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
@@ -122,7 +126,8 @@ docker compose -f docker-compose.local.yml down -v
 
 > 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。**對話介面**請使用獨立的 Next.js 前端應用（見下方[前端應用](#前端應用nextjs-spa)）。
 >
-> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 已建立預設場景。
+> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 建立預設場景，
+> `0007_scenario_style_personas` 再將內建場景擴充為三種風格（`default` / `customer-support` / `technical`）。
 
 ### 試用核心流程
 
@@ -167,6 +172,9 @@ ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型（只需載入�
 | `OLLAMA_TIMEOUT` | `12.0` | 生成請求逾時（秒）；整條重試鏈仍低於 Celery soft time limit |
 | `OLLAMA_PROBE_TIMEOUT` / `OLLAMA_PROBE_TTL` | `2.0` / `60.0` | `auto` 模式偵測逾時與結果快取秒數 |
 
+> Ollama 來源會略過多模型路由，但仍會套用所選場景的 `system_prompt`（以 `system` 欄位帶入），
+> 因此 `default` / `customer-support` / `technical` 三個場景會產生不同風格的回覆。
+>
 > Docker 容器內存取宿主機的 Ollama 時，`OLLAMA_BASE_URL` 需改用
 > `http://host.docker.internal:11434`。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
 

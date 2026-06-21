@@ -36,7 +36,7 @@ GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）�
 | FR-005/006 提交 + 輪詢 + 狀態 | submit / retrieve 端點與 `status` 欄位 | `tests/api/test_views.py` |
 | FR-007 邊界驗證 | 序列化器（訊息長度、場景、`config`） | `tests/api/test_views.py`、`test_scenarios.py` |
 | FR-008 有界重試 → failed | 任務內指數退避重試 3 次（不可重試錯誤快速失敗）後落 `failed`（#18） | `tests/test_tasks.py`、`test_retry.py` |
-| FR-009 預設場景 | `_default_scenario` + 資料遷移 `0002` | `tests/api/test_views.py` |
+| FR-009 預設場景 | `_default_scenario` + 資料遷移 `0002`（`0007` 擴充為三種風格場景） | `tests/api/test_views.py` |
 | FR-010 Admin 稽核 | `ConversationAdmin`（列表 / 過濾 / inline） | `tests/test_admin.py` |
 | FR-011 場景管理 | `ScenarioViewSet` + `ScenarioAdmin` | `tests/api/test_scenarios.py` |
 | FR-012 分頁 | DRF PageNumberPagination（每頁 20） | `tests/test_performance.py` |
@@ -45,7 +45,7 @@ GitHub Issue 治理（見 [governance/backlog.md](../governance/backlog.md)）�
 | FR-015 多模型路由 | `services/ai_client.py`（registry + 策略）、`Message.metadata` 溯源、`config_validation` 邊界驗證 | `tests/test_services.py`、`test_tasks.py`、`test_scenarios.py`、`test_admin.py` |
 | FR-016 全文檢索 | `Message.search_vector`（zhparser）+ GIN 索引、Admin 相關度搜尋 | `tests/test_models.py`、`test_admin.py` |
 | FR-017 流量限制 | `api/throttling.py` + `ConversationViewSet.get_throttles` | `tests/api/test_throttling.py` |
-| #24 可切換回覆來源 | `services/ai_client.py`（`OllamaReplyProvider` + `AI_PROVIDER` 來源切換 + 快取探測）；任務對非 `AIServiceError` 兜底落終態 | `tests/test_services.py`、`tests/test_tasks.py` |
+| #24 可切換回覆來源 | `services/ai_client.py`（`OllamaReplyProvider` + `AI_PROVIDER` 來源切換 + 快取探測；場景 `system_prompt` 以 Ollama `system` 欄位帶入，模擬來源支援 `simulated_reply` 固定答覆，遷移 `0007` 種三種風格場景）；任務對非 `AIServiceError` 兜底落終態 | `tests/test_services.py`、`tests/test_tasks.py`、`tests/test_reply.py` |
 
 成功標準（SC-001~006）驗證集中於 `tests/test_performance.py` 與
 `tests/api/test_openapi.py`（OpenAPI 煙霧測試）。

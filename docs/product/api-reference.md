@@ -165,6 +165,9 @@
 
 權重經 API / Admin 調整後即時生效（不需重啟）。其餘未知鍵仍允許通過（前向相容擴充點）。違反規則回 `400`。
 
+> 場景另可帶 `system_prompt`（角色設定，驅動回覆風格）與 `simulated_reply`（無 LLM 時模擬來源回傳的固定答覆）。
+> 兩者目前不在上表的型別驗證範圍（屬前向相容鍵），由回覆服務於生成時取用；內建三場景皆已預設。
+
 **回覆來源切換：Ollama / 模擬（#24）**
 
 回覆「來源」由伺服器端環境變數 `AI_PROVIDER` 決定，與場景 `config` 無關，因此**不影響上述 API 契約**：
@@ -176,7 +179,8 @@
 | `simulated` | 強制使用模擬回覆，並套用上述 `config.routing` 多模型路由 |
 
 > Ollama 為實際回覆來源時，`config.routing`（多模型路由）會被略過——路由是模擬期概念；
-> assistant 訊息的 `metadata.model_name` 會記錄實際使用的 Ollama 模型名稱。
+> 但場景的 `system_prompt` 仍會生效，會以 Ollama `/api/generate` 的專屬 `system` 欄位帶入，
+> 使各場景產生不同回覆風格。assistant 訊息的 `metadata.model_name` 會記錄實際使用的 Ollama 模型名稱。
 > 本機 LLM 延遲較高，**SC-002 / SC-003 延遲指標僅適用模擬來源**。所需環境變數見專案 README。
 
 ### 4.4 Scenario 物件結構

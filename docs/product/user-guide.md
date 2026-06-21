@@ -173,7 +173,8 @@ curl http://localhost:8000/api/scenarios/ \
 
 | 鍵 | 型別 | 用途 |
 |----|------|------|
-| `system_prompt` | string | 串接於使用者訊息前的系統提示 |
+| `system_prompt` | string | 場景的角色設定（persona），驅動回覆風格。Ollama 來源時送入 `/api/generate` 的專屬 `system` 欄位；模擬來源時前綴於回覆中以保留場景痕跡 |
+| `simulated_reply` | string | 無 LLM 時模擬來源回傳的固定答覆，讓各場景即使在模擬模式也呈現可辨識的風格（內建三場景皆已設定） |
 | `model_name` | string | 模擬回覆中標示的模型名（預設 `simulated-v1`） |
 | `max_latency_ms` | int (0–60000) | 模擬延遲上限 |
 | `simulate_latency` | bool | 是否注入延遲（測試用） |
@@ -199,7 +200,8 @@ curl http://localhost:8000/api/scenarios/ \
 
 > 模擬來源下，所有 provider 由模擬實作服務並以各自名稱標示，路由行為可端到端驗證。本機
 > Ollama 來源（`AI_PROVIDER=auto|ollama`，#24）啟用時改用真實 LLM，此時統一使用設定的 Ollama
-> 模型、略過上述場景路由；雲端商用模型 SDK 仍可於 `get_provider` 縫後替換。
+> 模型、略過上述場景**路由**（多模型分流）；但場景的 `system_prompt` 仍會生效——以 Ollama
+> 的 `system` 欄位帶入，讓各場景產生不同風格。雲端商用模型 SDK 仍可於 `get_provider` 縫後替換。
 
 ## 5. 互動式 API 文件
 

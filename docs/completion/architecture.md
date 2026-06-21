@@ -27,12 +27,12 @@ maiagent_reply_platform/conversations/
 ├── services/
 │   ├── ai_client.py       # ReplyProvider 協定 + provider registry + 路由策略 + get_provider
 │   ├── config_validation.py # 共用 routing config 驗證器（API 與 Admin 共用）
-│   └── reply.py           # 編排：組 prompt、呼叫 provider、附加 assistant 訊息（記錄模型）
+│   └── reply.py           # 編排：傳使用者訊息 + 場景 config 給 provider、附加 assistant 訊息（記錄模型）
 ├── api/
 │   ├── serializers.py     # 讀 / 寫序列化器 + 邊界驗證（含 routing）
 │   ├── throttling.py      # per-user / tier-aware 流量限制（FR-017）
 │   └── views.py           # ConversationViewSet / ScenarioViewSet
-├── migrations/            # 0001 初始 / 0002 預設場景 / 0003 單一預設約束 / 0004 全文檢索 / 0005 Message.metadata
+├── migrations/            # 0001 初始 / 0002 預設場景 / 0003 單一預設約束 / 0004 全文檢索 / 0005 Message.metadata / 0006 可觀測性 beat / 0007 場景風格 persona
 └── tests/                 # models / services / tasks / api / admin / 併發 / 效能 / openapi
 ```
 
@@ -44,8 +44,8 @@ maiagent_reply_platform/conversations/
 | `api/serializers.py` | 輸入驗證（訊息長度、場景、`config` 結構）、輸出塑形（隱藏 `error_detail`） |
 | `api/throttling.py` | 提交端點 burst / sustained 雙層限流、讀取端點獨立額度、tier 擴充點 |
 | `tasks.py` | 重試 / 失敗政策與狀態轉換（薄、可單元測試） |
-| `services/reply.py` | 編排：建 prompt、呼叫 provider、附加 assistant 訊息（於 `metadata` 記錄實際模型） |
-| `services/ai_client.py` | provider 協定、registry（name→class）與 `default`/`weighted`/`fallback` 路由；`get_provider` 先依 `AI_PROVIDER` 選來源（`auto`/`ollama`/`simulated`，含快取探測的 `OllamaReplyProvider`，#24），再依 `config.routing` 選 provider |
+| `services/reply.py` | 編排：以使用者訊息為 prompt、場景 `config`（含 `system_prompt` persona）交給 provider、附加 assistant 訊息（於 `metadata` 記錄實際模型） |
+| `services/ai_client.py` | provider 協定、registry（name→class）與 `default`/`weighted`/`fallback` 路由；`get_provider` 先依 `AI_PROVIDER` 選來源（`auto`/`ollama`/`simulated`，含快取探測的 `OllamaReplyProvider`，#24；Ollama 以 `system` 欄位帶入場景 persona），再依 `config.routing` 選 provider；模擬來源支援 `simulated_reply` 固定答覆 |
 | `services/config_validation.py` | routing config 驗證器（中性 `ValueError`），序列化器與 Admin form 共用以一致把關 |
 | `admin.py` | 業務人員稽核與場景管理（`ScenarioAdminForm` 對 routing 做同等驗證） |
 
