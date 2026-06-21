@@ -29,6 +29,7 @@
 | GET | `/api/conversations/` | 列出自己的對話（可過濾、分頁） | 已認證使用者 |
 | GET | `/api/conversations/{id}/` | 輪詢對話狀態與訊息 | 對話擁有者 |
 | POST | `/api/conversations/{id}/messages/` | 追加一輪查詢（多輪） | 對話擁有者 |
+| DELETE | `/api/conversations/{id}/` | 刪除對話（硬刪除，連帶移除訊息） | 對話擁有者 |
 | GET | `/api/scenarios/` | 列出啟用中場景 | 已認證使用者 |
 | POST | `/api/scenarios/` | 建立場景 | staff（`IsAdminUser`） |
 | GET | `/api/scenarios/{slug}/` | 檢視單一場景 | 已認證使用者 |
@@ -75,7 +76,7 @@
 
 **Response**
 
-- `200 OK` — 對話物件（見 §3.5）。
+- `200 OK` — 對話物件（見 §3.6）。
 - `404 Not Found` — ID 不存在，或屬於他人（以 404 而非 403，避免洩漏存在性）。
 - `429 Too Many Requests` — 超過讀取流量限制（與提交額度分開計算）；回應帶 `Retry-After`。
 
@@ -90,7 +91,22 @@
 成功後對話 `status` 重置為 `pending` 並重新觸發生成。回傳 `201` + 對話物件。
 此端點與 §3.1 共用同一組提交流量額度；超限同樣回 `429`（不建立訊息、不派生成任務）。
 
-### 3.5 Conversation 物件結構
+### 3.5 `DELETE /api/conversations/{id}/` — 刪除對話
+
+硬刪除指定對話。藉由 `Message.conversation` 的 `on_delete=CASCADE`，連帶移除該對話的
+所有訊息（含全文檢索向量），不留孤兒資料；場景（`Scenario`）為 `PROTECT`，不受影響。
+
+**Responses**
+
+- `204 No Content` — 已刪除，無回應內容。
+- `401 Unauthorized` — 未認證。
+- `404 Not Found` — ID 不存在，或屬於他人（以 404 而非 403，避免洩漏存在性）。
+- `429 Too Many Requests` — 超過讀取流量限制（與 §3.3 共用讀取額度）；回應帶 `Retry-After`。
+
+> 競態註記：若在對話仍 `pending`／`processing` 時刪除，已排入佇列的生成任務會在取不到
+> 對話時乾淨略過（記 info log，不視為失敗），不會產生孤兒回覆或任務錯誤噪音。
+
+### 3.6 Conversation 物件結構
 
 ```json
 {
@@ -235,7 +251,7 @@ DRF 標準錯誤格式為 `{ "detail": "…" }` 或欄位層級的 `{ "field": [
 |-------|----------|----------|----------|
 | `conversation_submit_burst` | `POST /conversations/`、`POST /conversations/{id}/messages/` | `10/min` | `DRF_THROTTLE_SUBMIT_BURST` |
 | `conversation_submit_sustained` | 同上 | `100/hour` | `DRF_THROTTLE_SUBMIT_SUSTAINED` |
-| `conversation_read` | `GET /conversations/`、`GET /conversations/{id}/` | `120/min` | `DRF_THROTTLE_READ` |
+| `conversation_read` | `GET /conversations/`、`GET /conversations/{id}/`、`DELETE /conversations/{id}/` | `120/min` | `DRF_THROTTLE_READ` |
 
 - 提交端點同時受 burst 與 sustained 兩層約束，**任一層超限即回 `429`**，`Retry-After`
   取兩者較大的等待秒數。

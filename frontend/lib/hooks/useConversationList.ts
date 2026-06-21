@@ -1,7 +1,15 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import type { UseInfiniteQueryResult, InfiniteData } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import type {
+  UseInfiniteQueryResult,
+  UseMutationResult,
+  InfiniteData,
+} from "@tanstack/react-query";
 
-import { listConversations } from "@/lib/api/conversations";
+import { deleteConversation, listConversations } from "@/lib/api/conversations";
 import type { ConversationSummary, Paginated } from "@/lib/api/types";
 
 /**
@@ -29,4 +37,24 @@ export function flattenConversationPages(
   data: InfiniteData<Paginated<ConversationSummary>> | undefined,
 ): ConversationSummary[] {
   return data?.pages.flatMap((page) => page?.results ?? []) ?? [];
+}
+
+/**
+ * Hard-deletes a conversation, then refreshes the sidebar list and drops the
+ * deleted conversation's cached detail so a stale poll can't resurrect it
+ * (issue #38).
+ */
+export function useDeleteConversation(): UseMutationResult<
+  void,
+  Error,
+  string
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (conversationId: string) => deleteConversation(conversationId),
+    onSuccess: (_data, conversationId) => {
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      queryClient.removeQueries({ queryKey: ["conversation", conversationId] });
+    },
+  });
 }

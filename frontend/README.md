@@ -20,11 +20,11 @@ frontend/
 │   ├── page.tsx          # routes to /chat or /login by auth state
 │   ├── login/page.tsx    # sign-in screen
 │   └── chat/page.tsx     # auth-guarded chat screen
-├── components/           # LoginForm, ChatPanel, MessageList/Bubble/Input, ScenarioSelect
+├── components/           # LoginForm, ChatPanel, ConversationList, MessageList/Bubble/Input, ScenarioSelect
 ├── lib/
 │   ├── api/              # DRF client (token injection, error mapping) + endpoints
 │   ├── auth/token.ts     # token persistence (localStorage)
-│   ├── hooks/            # TanStack Query hooks (scenarios, conversation polling)
+│   ├── hooks/            # TanStack Query hooks (scenarios, conversation polling, list + delete)
 │   └── config.ts         # API base URL + polling constants
 └── test/test-utils.tsx   # render helper wrapping the Query provider
 ```

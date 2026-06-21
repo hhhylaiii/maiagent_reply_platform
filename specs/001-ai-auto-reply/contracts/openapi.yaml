@@ -67,6 +67,14 @@ paths:
         '401': { description: Authentication required }
         '404': { description: Not found or not owned by the caller }
         '429': { description: Read rate limit exceeded; retry after the Retry-After header }
+    delete:
+      summary: Delete a conversation (hard delete; cascades to its messages)
+      operationId: deleteConversation
+      responses:
+        '204': { description: Conversation deleted; no content }
+        '401': { description: Authentication required }
+        '404': { description: Not found or not owned by the caller }
+        '429': { description: Read rate limit exceeded; retry after the Retry-After header }
 
   /conversations/{id}/messages/:
     parameters:
