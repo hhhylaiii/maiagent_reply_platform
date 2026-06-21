@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from maiagent_reply_platform.conversations.models import Conversation
+from maiagent_reply_platform.conversations.models import Message
 from maiagent_reply_platform.conversations.models import Role
 from maiagent_reply_platform.conversations.models import Scenario
 from maiagent_reply_platform.conversations.models import Status
@@ -284,6 +285,60 @@ class TestListSummarySerializer:
         assert item["message_count"] == 0
         assert item["title"] == ""
         assert item["last_message_preview"] == ""
+
+
+class TestDeleteConversation:
+    """Hard-delete a conversation (issue #38). Ownership is enforced by the
+    queryset, so another user's conversation is invisible (404), and deletion
+    cascades to the conversation's messages."""
+
+    def test_owner_deletes_conversation_returns_204_and_removes_row(
+        self,
+        client,
+        user,
+    ):
+        conversation = ConversationFactory(user=user)
+
+        response = client.delete(_detail_url(conversation.id))
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert not Conversation.objects.filter(id=conversation.id).exists()
+
+    def test_delete_cascades_to_messages(self, client, user):
+        conversation = ConversationFactory(user=user)
+        MessageFactory(conversation=conversation, role=Role.USER, content="q")
+        MessageFactory(conversation=conversation, role=Role.ASSISTANT, content="a")
+
+        response = client.delete(_detail_url(conversation.id))
+
+        assert response.status_code == status.HTTP_204_NO_CONTENT
+        assert not Message.objects.filter(conversation_id=conversation.id).exists()
+
+    def test_delete_other_users_conversation_is_not_found(self, client):
+        others = ConversationFactory(user=UserFactory())
+
+        response = client.delete(_detail_url(others.id))
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+        # The other user's conversation must remain untouched.
+        assert Conversation.objects.filter(id=others.id).exists()
+
+    def test_delete_unknown_id_is_not_found(self, client):
+        response = client.delete(_detail_url("00000000-0000-0000-0000-000000000000"))
+
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_unauthenticated_delete_is_rejected(self):
+        conversation = ConversationFactory()
+
+        response = APIClient().delete(_detail_url(conversation.id))
+
+        # Session-first auth yields 403; token auth would yield 401 — accept either.
+        assert response.status_code in (
+            status.HTTP_401_UNAUTHORIZED,
+            status.HTTP_403_FORBIDDEN,
+        )
+        assert Conversation.objects.filter(id=conversation.id).exists()
 
 
 class TestFollowUpMessage:

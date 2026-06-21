@@ -5,6 +5,7 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException
 from rest_framework.mixins import CreateModelMixin
+from rest_framework.mixins import DestroyModelMixin
 from rest_framework.mixins import ListModelMixin
 from rest_framework.mixins import RetrieveModelMixin
 from rest_framework.mixins import UpdateModelMixin
@@ -47,12 +48,14 @@ class ConversationViewSet(
     CreateModelMixin,
     RetrieveModelMixin,
     ListModelMixin,
+    DestroyModelMixin,
     GenericViewSet,
 ):
-    """Submit queries, poll replies, and add follow-up turns.
+    """Submit queries, poll replies, add follow-up turns, and delete.
 
     Scoped to the authenticated user: a conversation owned by another user is
-    invisible (404 on retrieve), not forbidden.
+    invisible (404 on retrieve or delete), not forbidden. Deletion is a hard
+    delete and cascades to the conversation's messages (issue #38).
     """
 
     permission_classes = [IsAuthenticated]
