@@ -154,7 +154,7 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 
 ```bash
 ollama serve            # 啟動本機服務（預設 http://localhost:11434）
-ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型
+ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型（只需載入一次）
 ```
 
 於 `.envs/.local/.django` 覆寫（皆有預設值，通常不需更動）：
