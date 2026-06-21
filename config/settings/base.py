@@ -327,6 +327,26 @@ CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 REPLY_FAILURE_RATE_THRESHOLD = env.float("REPLY_FAILURE_RATE_THRESHOLD", 0.2)
 REPLY_FAILURE_RATE_WINDOW_MINUTES = env.int("REPLY_FAILURE_RATE_WINDOW_MINUTES", 15)
 REPLY_FAILURE_RATE_MIN_SAMPLE = env.int("REPLY_FAILURE_RATE_MIN_SAMPLE", 20)
+# AI reply provider (issue #24)
+# ------------------------------------------------------------------------------
+# Selects the reply backend. ``auto`` probes the local Ollama server and uses it
+# when the configured model is available, falling back to the simulated provider
+# otherwise; ``ollama``/``simulated`` force a single source. Local LLM latency is
+# higher than the simulated provider, so SC-002/SC-003 latency targets apply only
+# to the simulated source (see docs/product/api-reference.md).
+AI_PROVIDER = env("AI_PROVIDER", default="auto")
+OLLAMA_BASE_URL = env("OLLAMA_BASE_URL", default="http://localhost:11434")
+OLLAMA_MODEL = env("OLLAMA_MODEL", default="llama3.2")
+# Generation request timeout (seconds). Sized so the full retry chain
+# ((max_retries + 1) attempts + backoff) stays under CELERY_TASK_SOFT_TIME_LIMIT
+# (60s), keeping replies off the soft-limit path. As a backstop, the task also
+# marks any SoftTimeLimitExceeded as failed so a conversation is never stuck in
+# PROCESSING (see generate_ai_reply).
+OLLAMA_TIMEOUT = env.float("OLLAMA_TIMEOUT", default=12.0)
+# Liveness-probe tuning for ``auto`` mode: a short timeout and a result cache so
+# probing ``/api/tags`` does not run on every reply.
+OLLAMA_PROBE_TIMEOUT = env.float("OLLAMA_PROBE_TIMEOUT", default=2.0)
+OLLAMA_PROBE_TTL = env.float("OLLAMA_PROBE_TTL", default=60.0)
 # django-allauth
 # ------------------------------------------------------------------------------
 ACCOUNT_ALLOW_REGISTRATION = env.bool("DJANGO_ACCOUNT_ALLOW_REGISTRATION", True)

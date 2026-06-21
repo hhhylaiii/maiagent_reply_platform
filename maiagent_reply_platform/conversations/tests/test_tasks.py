@@ -84,6 +84,28 @@ class TestGenerateAIReply:
         assert conversation.error_detail
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 0
 
+    def test_unexpected_exception_marks_failed_not_stuck_processing(self):
+        # H1 (#24): a non-AIServiceError — e.g. Celery's SoftTimeLimitExceeded when
+        # a slow Ollama call overruns the soft time limit, or an unexpected bug —
+        # must still reach a terminal state. It must fail fast (one attempt, no
+        # retries) and never leave the conversation stuck in PROCESSING.
+        conversation, user_message = _seed()
+        attempts = []
+
+        def boom(conv):
+            attempts.append(1)
+            msg = "soft time limit exceeded"
+            raise RuntimeError(msg)
+
+        with mock.patch.object(tasks_mod, "generate_reply", side_effect=boom):
+            generate_ai_reply.delay(str(conversation.id), user_message.id)
+
+        conversation.refresh_from_db()
+        assert len(attempts) == 1
+        assert conversation.status == Status.FAILED
+        assert conversation.error_detail
+        assert conversation.messages.filter(role=Role.ASSISTANT).count() == 0
+
     def test_retryable_failure_then_success_completes(self):
         # A transient failure is retried; a later success still completes.
         expected_attempts = 2  # one failure + one success

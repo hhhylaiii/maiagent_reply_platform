@@ -123,8 +123,15 @@ docker compose -f docker-compose.production.yml run --rm django python manage.py
 | `DRF_THROTTLE_SUBMIT_SUSTAINED` | 提交端點每小時持續上限（預設 `100/hour`） |
 | `DRF_THROTTLE_READ` | 讀取端點額度（預設 `120/min`） |
 | `DRF_THROTTLE_*_PREMIUM` | 對應 scope 的 `premium` 分級額度（付費方案擴充點） |
+| `AI_PROVIDER` | 回覆來源（#24）：`auto`（預設）/ `ollama` / `simulated` |
+| `OLLAMA_BASE_URL` | Ollama HTTP API 位址（容器內存取宿主機用 `http://host.docker.internal:11434`） |
+| `OLLAMA_MODEL` | 使用的 Ollama 模型名（預設 `llama3.2`） |
+| `OLLAMA_TIMEOUT` | 生成逾時秒數（預設 `12.0`；整條重試鏈仍低於 soft time limit） |
+| `OLLAMA_PROBE_TIMEOUT` / `OLLAMA_PROBE_TTL` | `auto` 偵測逾時 / 結果快取秒數（預設 `2.0` / `60.0`） |
 
-> 流量限制為選填；未設定時採程式內預設值（見 [api-reference.md §6.1](../product/api-reference.md)）。
+> AI 回覆來源（#24）與流量限制皆為選填；未設定時採程式內預設值
+> （見 [api-reference.md §6.1](../product/api-reference.md)）。`auto` 偵測不到本機 Ollama 時安全
+> 回退模擬回覆，正式環境若無 Ollama 服務維持模擬即可。
 > 調整後需重啟 web 程序生效。限流計數存於 Django cache：正式環境為 Redis（`production.py`），
 > 多 gunicorn worker 間共用計數、額度準確；本地 / 測試為 per-process LocMemCache。
 >
