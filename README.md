@@ -49,15 +49,15 @@ MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使
 本專案自 `cookiecutter-django` 範本衍生，完成考題**四項核心需求**，並額外交付**兩項附加挑戰**
 與「**列出可優化項目 + 模擬開 Ticket**」交付物。下表對照考題要求與實際實作，方便快速審核。
 
-| 類別 | 考題要求 | 本專案實作 | 主要位置 |
-|---|---|---|---|
-| 核心需求 1 | **對話管理 model**（使用者 / 狀態 / 時間戳 / 內容） | `Scenario` / `Conversation` / `Message` 三層模型；`Conversation` 用 UUID 主鍵 + 狀態機 + 時間戳，`Message` 以附加式（append-only）支援多輪對話，並記錄每則回覆使用的模型 | [`conversations/models.py`](maiagent_reply_platform/conversations/models.py) |
-| 核心需求 2 | **AI 自動回覆流程**（先記錄 → 非同步呼叫 → 回寫 → API 取回） | 提交先即時落地（`pending`），`transaction.on_commit` 派發 Celery 任務 → 服務層呼叫 AI provider 生成回覆 → 回寫並轉 `completed`；前端以輪詢取回 | [`tasks.py`](maiagent_reply_platform/conversations/tasks.py) · [`services/reply.py`](maiagent_reply_platform/conversations/services/reply.py) |
-| 核心需求 3 | **API + 管理介面 + 安全性與效能**（提交 / 查詢 / 更新場景 + Admin） | DRF `ConversationViewSet`（提交、列表、輪詢、追加、刪除）與 `ScenarioViewSet`（CRUD）；Django Admin 提供對話稽核（唯讀訊息 inline）與場景管理。安全：全端點需認證、對話依擁有權隔離（他人對話回 404）、UUID 防枚舉、內部錯誤不外露（FR-014）；效能：雙層流量限制（FR-017）、`select_related` / `prefetch_related`、輕量列表序列化器、DB 索引 + GIN | [`api/views.py`](maiagent_reply_platform/conversations/api/views.py) · [`api/throttling.py`](maiagent_reply_platform/conversations/api/throttling.py) |
-| 核心需求 4 | **可擴充性**（未來接更多模型 / 路由） | `ReplyProvider` Protocol + `get_provider(scenario)` 抽象縫 + `PROVIDER_REGISTRY`，新模型只需註冊不需改核心；錯誤處理區分可重試 / 不可重試並指數退避 | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
-| 附加挑戰 1 | **進階搜尋**（全文檢索） | `Message.search_vector`（zhparser 中文分詞）+ GIN 索引 + DB 觸發器自動維護；Admin 以 `SearchRank` 排序關鍵字搜尋（#16） | [`migrations/0004_*`](maiagent_reply_platform/conversations/migrations/) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
-| 附加挑戰 2 | **多 AI 模型支持**（動態權重路由） | `default` / `weighted` / `fallback` 策略，權重經 API / Admin 即時調整免重啟，回覆記錄實際模型（#17） | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
-| 交付物 | **可優化項目 + 模擬開 Ticket** | 優化待辦治理文件 + 實際 GitHub Issues（#15–#27），含類型 / 優先級 / 指派對象 | [`docs/governance/backlog.md`](docs/governance/backlog.md) |
+| 考題要求 | 本專案實作 | 主要位置 |
+|---|---|---|
+| **核心需求 1．對話管理 model**（使用者 / 狀態 / 時間戳 / 內容） | `Scenario` / `Conversation` / `Message` 三層模型；`Conversation` 用 UUID 主鍵 + 狀態機 + 時間戳，`Message` 以附加式（append-only）支援多輪對話，並記錄每則回覆使用的模型 | [`conversations/models.py`](maiagent_reply_platform/conversations/models.py) |
+| **核心需求 2．AI 自動回覆流程**（先記錄 → 非同步呼叫 → 回寫 → API 取回） | 提交先即時落地（`pending`），`transaction.on_commit` 派發 Celery 任務 → 服務層呼叫 AI provider 生成回覆 → 回寫並轉 `completed`；前端以輪詢取回 | [`tasks.py`](maiagent_reply_platform/conversations/tasks.py) · [`services/reply.py`](maiagent_reply_platform/conversations/services/reply.py) |
+| **核心需求 3．API + 管理介面 + 安全性與效能**（提交 / 查詢 / 更新場景 + Admin） | DRF `ConversationViewSet`（提交、列表、輪詢、追加、刪除）與 `ScenarioViewSet`（CRUD）；Django Admin 提供對話稽核（唯讀訊息 inline）與場景管理。安全：全端點需認證、對話依擁有權隔離（他人對話回 404）、UUID 防枚舉、內部錯誤不外露（FR-014）；效能：雙層流量限制（FR-017）、`select_related` / `prefetch_related`、輕量列表序列化器、DB 索引 + GIN | [`api/views.py`](maiagent_reply_platform/conversations/api/views.py) · [`api/throttling.py`](maiagent_reply_platform/conversations/api/throttling.py) |
+| **核心需求 4．可擴充性**（未來接更多模型 / 路由） | `ReplyProvider` Protocol + `get_provider(scenario)` 抽象縫 + `PROVIDER_REGISTRY`，新模型只需註冊不需改核心；錯誤處理區分可重試 / 不可重試並指數退避 | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| **附加挑戰 1．進階搜尋**（全文檢索） | `Message.search_vector`（zhparser 中文分詞）+ GIN 索引 + DB 觸發器自動維護；Admin 以 `SearchRank` 排序關鍵字搜尋（#16） | [`migrations/0004_*`](maiagent_reply_platform/conversations/migrations/) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
+| **附加挑戰 2．多 AI 模型支持**（動態權重路由） | `default` / `weighted` / `fallback` 策略，權重經 API / Admin 即時調整免重啟，回覆記錄實際模型（#17） | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| **交付物．可優化項目 + 模擬開 Ticket** | 優化待辦治理文件 + 實際 GitHub Issues（#15–#27），含類型 / 優先級 / 指派對象 | [`docs/governance/backlog.md`](docs/governance/backlog.md) |
 
 > 工程實作以 PR / PR Review 流程進行（呼應考題「多人協作」情境）；每個功能對應一張 Issue 與一支
 > 分支，附加挑戰與優化項目皆獨立開單追蹤。測試涵蓋模型、服務、非同步任務、API、Admin、併發與
