@@ -55,6 +55,19 @@ class ReplyProvider(Protocol):
     def generate(self, prompt: str, config: dict) -> str: ...
 
 
+def _apply_system_prompt(prompt: str, config: dict) -> str:
+    """Prefix the scenario ``system_prompt`` persona onto ``prompt`` when present.
+
+    Used by the simulated path so the active scenario stays visible in the echo.
+    The Ollama path does not use this — it sends the persona in the dedicated
+    ``system`` field instead (a far stronger signal for the model).
+    """
+    system_prompt = config.get("system_prompt", "")
+    if isinstance(system_prompt, str) and system_prompt.strip():
+        return f"{system_prompt}\n\n{prompt}".strip()
+    return prompt
+
+
 class SimulatedReplyProvider:
     """Deterministic-ish provider used until real models are wired in.
 
@@ -93,12 +106,7 @@ class SimulatedReplyProvider:
             # stable, recognizable style even when no LLM (Ollama) is available.
             return canned
         model_name = self._name or config.get("model_name", DEFAULT_MODEL_NAME)
-        system_prompt = config.get("system_prompt", "")
-        styled = (
-            f"{system_prompt}\n\n{prompt}".strip()
-            if isinstance(system_prompt, str) and system_prompt.strip()
-            else prompt
-        )
+        styled = _apply_system_prompt(prompt, config)
         return f"[{model_name}] Reply to: {styled.strip()[:500]}"
 
 

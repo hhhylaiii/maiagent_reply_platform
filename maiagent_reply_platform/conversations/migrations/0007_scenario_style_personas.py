@@ -32,8 +32,8 @@ STYLE_SCENARIOS = [
                 "Always answer in the same language as the user."
             ),
             "simulated_reply": (
-                "嗨！很高興為你服務 😊 我已經收到你的訊息了，這是模擬回覆。"
-                "等本機 LLM 啟動後，我會用更貼近你問題的內容回答你～"
+                "嗨，很高興為你服務！我已經收到你的訊息了，這是模擬回覆。"
+                "等本機 LLM 啟動後，我會用更貼近你問題的內容回答你。"
             ),
         },
     },
@@ -111,14 +111,23 @@ def seed_style_scenarios(apps, schema_editor):
 
 
 def unseed_style_scenarios(apps, schema_editor):
-    """Reverse only the scenarios added by this migration.
+    """Reverse only the rows this migration introduced.
 
-    ``default`` predates this migration, so removing it would over-reverse and
-    break the single-default invariant; only the rows this migration introduced
-    (``customer-support`` and ``technical``) are deleted on rollback.
+    ``default`` predates this migration, so it is left untouched (removing it
+    would over-reverse and break the single-default invariant). Note this is an
+    asymmetric reverse: ``default``'s config keeps the persona written here rather
+    than reverting to migration 0002's text.
+
+    For ``customer-support`` and ``technical``, rows still referenced by a
+    ``Conversation`` cannot be deleted (``on_delete=PROTECT``), so they are
+    deactivated instead of deleted; unreferenced rows are removed outright.
     """
     scenario = apps.get_model("conversations", "Scenario")
-    scenario.objects.filter(slug__in=["customer-support", "technical"]).delete()
+    added = scenario.objects.filter(slug__in=["customer-support", "technical"])
+    # Deactivate rows in use so they drop out of the active set without tripping
+    # the protected FK; delete the rest so a clean reverse leaves no orphans.
+    added.filter(conversations__isnull=False).update(is_active=False)
+    added.filter(conversations__isnull=True).delete()
 
 
 class Migration(migrations.Migration):
