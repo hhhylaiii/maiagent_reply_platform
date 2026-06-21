@@ -407,6 +407,38 @@ class TestOllamaReplyProvider:
         assert captured["body"]["stream"] is False
         assert captured["timeout"] == expected_timeout
 
+    def test_generate_sends_system_prompt_as_system_field(self, monkeypatch):
+        # The scenario persona must ride in Ollama's dedicated ``system`` field
+        # (which maps to the model's system template) rather than being pasted in
+        # front of the prompt, where small local models tend to ignore it.
+        captured: dict = {}
+
+        def _handler(req, timeout=None):
+            captured["body"] = json.loads(req.data)
+            return _FakeResponse({"response": "ok"})
+
+        _patch_urlopen(monkeypatch, _handler)
+        _ollama_provider().generate(
+            "What are your hours?",
+            {"system_prompt": "You are a polite support agent."},
+        )
+
+        assert captured["body"]["system"] == "You are a polite support agent."
+        # User content is sent verbatim; the persona is carried by ``system``.
+        assert captured["body"]["prompt"] == "What are your hours?"
+
+    def test_generate_omits_system_field_when_no_system_prompt(self, monkeypatch):
+        captured: dict = {}
+
+        def _handler(req, timeout=None):
+            captured["body"] = json.loads(req.data)
+            return _FakeResponse({"response": "ok"})
+
+        _patch_urlopen(monkeypatch, _handler)
+        _ollama_provider().generate("hi", {})
+
+        assert "system" not in captured["body"]
+
     def test_http_5xx_is_retryable(self, monkeypatch):
         error = urllib.error.HTTPError("http://x", 503, "busy", None, None)
         _patch_urlopen(monkeypatch, _raising_urlopen(error))

@@ -58,9 +58,11 @@ class ReplyProvider(Protocol):
 class SimulatedReplyProvider:
     """Deterministic-ish provider used until real models are wired in.
 
-    Honors ``config`` keys: ``model_name`` (tagged in the reply), ``max_latency_ms``
-    with ``simulate_latency`` (optional injected delay), and ``force_failure`` (raises
-    ``AIServiceError`` to exercise the failure path).
+    Honors ``config`` keys: ``model_name`` (tagged in the reply), ``system_prompt``
+    (the scenario persona, prefixed onto the echo so the active scenario stays
+    visible in the simulated path), ``max_latency_ms`` with ``simulate_latency``
+    (optional injected delay), and ``force_failure`` (raises ``AIServiceError`` to
+    exercise the failure path).
 
     A routing-supplied ``name`` takes precedence over ``config["model_name"]`` so a
     weighted/fallback split is reflected in the reply tag and recorded metadata.
@@ -85,7 +87,13 @@ class SimulatedReplyProvider:
             latency_ms = min(int(config.get("max_latency_ms", 0)), 1000)
             time.sleep(latency_ms / 1000)
         model_name = self._name or config.get("model_name", DEFAULT_MODEL_NAME)
-        return f"[{model_name}] Reply to: {prompt.strip()[:500]}"
+        system_prompt = config.get("system_prompt", "")
+        styled = (
+            f"{system_prompt}\n\n{prompt}".strip()
+            if isinstance(system_prompt, str) and system_prompt.strip()
+            else prompt
+        )
+        return f"[{model_name}] Reply to: {styled.strip()[:500]}"
 
 
 # Registry mapping a routing provider name to the class that serves it. New real
@@ -165,8 +173,10 @@ class OllamaReplyProvider:
     Celery task's retry/fail-fast flow (FR-008) applies unchanged: transient
     failures (timeout, connection reset, 5xx, 429) are retryable; permanent ones
     (4xx, empty/garbled body) fail fast. The model is fixed by configuration
-    (``OLLAMA_MODEL``); scenario routing is a simulated-era concept and is bypassed
-    when Ollama is the active source.
+    (``OLLAMA_MODEL``); multi-model *routing* is a simulated-era concept and is
+    bypassed when Ollama is the active source, but the scenario's ``system_prompt``
+    is honored: it is sent in Ollama's dedicated ``system`` field so each scenario
+    drives a distinct reply style.
     """
 
     def __init__(self, model: str, base_url: str, timeout: float) -> None:
@@ -179,13 +189,20 @@ class OllamaReplyProvider:
         return self._model
 
     def generate(self, prompt: str, config: dict) -> str:
-        # ``config`` is part of the ReplyProvider seam but unused here: the model is
-        # fixed by settings and scenario routing is bypassed in the Ollama source.
-        del config
+        # The model is fixed by settings, but the scenario persona rides in
+        # ``config["system_prompt"]`` and is forwarded to Ollama's ``system`` field
+        # so each scenario yields a distinct reply style. Routing keys in ``config``
+        # remain ignored (the active model is settings-driven).
         url = f"{self._base_url}/api/generate"
-        body = json.dumps(
-            {"model": self._model, "prompt": prompt, "stream": False},
-        ).encode()
+        payload: dict[str, object] = {
+            "model": self._model,
+            "prompt": prompt,
+            "stream": False,
+        }
+        system_prompt = (config or {}).get("system_prompt", "")
+        if isinstance(system_prompt, str) and system_prompt.strip():
+            payload["system"] = system_prompt
+        body = json.dumps(payload).encode()
         request = urllib.request.Request(  # noqa: S310 - URL is operator-configured
             url,
             data=body,
