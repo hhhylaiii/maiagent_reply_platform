@@ -4,12 +4,16 @@ import type { ConversationStatus, ConversationSummary } from "@/lib/api/types";
 import {
   flattenConversationPages,
   useConversationList,
+  useDeleteConversation,
 } from "@/lib/hooks/useConversationList";
 
 interface ConversationListProps {
   /** Currently open conversation, or null for an unsaved new chat. */
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Notified after a conversation is deleted, so the parent can react (e.g.
+   * close it if it was the open one). */
+  onDeleted?: (id: string) => void;
 }
 
 /** Short, human-readable label for each conversation status. */
@@ -51,7 +55,11 @@ function itemTitle(item: ConversationSummary): string {
  * reopens it; "Load more" pages through the DRF list. Starting a New chat no
  * longer discards history — every prior conversation stays here.
  */
-export function ConversationList({ selectedId, onSelect }: ConversationListProps) {
+export function ConversationList({
+  selectedId,
+  onSelect,
+  onDeleted,
+}: ConversationListProps) {
   const {
     data,
     isLoading,
@@ -61,7 +69,20 @@ export function ConversationList({ selectedId, onSelect }: ConversationListProps
     isFetchingNextPage,
   } = useConversationList();
 
+  const deleteMutation = useDeleteConversation();
   const conversations = flattenConversationPages(data);
+
+  // Guard the destructive action behind a confirm, then let the parent react
+  // (the open conversation may have just been removed). A hard delete cannot be
+  // undone, so the prompt is intentional friction.
+  function handleDelete(id: string, title: string) {
+    if (!window.confirm(`Delete "${title}"? This cannot be undone.`)) {
+      return;
+    }
+    deleteMutation.mutate(id, {
+      onSuccess: () => onDeleted?.(id),
+    });
+  }
 
   return (
     <nav
@@ -78,6 +99,12 @@ export function ConversationList({ selectedId, onSelect }: ConversationListProps
         </p>
       )}
 
+      {deleteMutation.isError && (
+        <p role="alert" className="px-3 py-2 text-sm text-amber-500">
+          Could not delete the conversation. Please try again.
+        </p>
+      )}
+
       {!isLoading && !isError && conversations.length === 0 && (
         <p className="px-3 py-2 text-sm text-neutral-500">
           No conversations yet.
@@ -86,34 +113,47 @@ export function ConversationList({ selectedId, onSelect }: ConversationListProps
 
       {conversations.map((item) => {
         const selected = item.id === selectedId;
+        const title = itemTitle(item);
         return (
-          <button
+          <div
             key={item.id}
-            type="button"
-            onClick={() => onSelect(item.id)}
-            aria-current={selected ? "true" : undefined}
-            className={`flex flex-col gap-1 rounded-lg border px-3 py-2 text-left transition ${
+            className={`group flex items-center rounded-lg border transition ${
               selected
                 ? "border-neutral-700 bg-neutral-900"
                 : "border-transparent hover:bg-neutral-900/60"
             }`}
           >
-            <span className="truncate text-sm text-neutral-200">
-              {itemTitle(item)}
-            </span>
-            {item.last_message_preview && (
-              <span className="truncate text-xs text-neutral-500">
-                {item.last_message_preview}
+            <button
+              type="button"
+              onClick={() => onSelect(item.id)}
+              aria-current={selected ? "true" : undefined}
+              className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2 text-left"
+            >
+              <span className="truncate text-sm text-neutral-200">{title}</span>
+              {item.last_message_preview && (
+                <span className="truncate text-xs text-neutral-500">
+                  {item.last_message_preview}
+                </span>
+              )}
+              <span className="flex items-center gap-2 text-[11px] text-neutral-600">
+                {item.scenario && <span>{item.scenario}</span>}
+                <span className={STATUS_STYLES[item.status]}>
+                  {STATUS_LABELS[item.status]}
+                </span>
+                <span>{formatTimestamp(item.updated_at)}</span>
               </span>
-            )}
-            <span className="flex items-center gap-2 text-[11px] text-neutral-600">
-              {item.scenario && <span>{item.scenario}</span>}
-              <span className={STATUS_STYLES[item.status]}>
-                {STATUS_LABELS[item.status]}
-              </span>
-              <span>{formatTimestamp(item.updated_at)}</span>
-            </span>
-          </button>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDelete(item.id, title)}
+              disabled={deleteMutation.isPending}
+              aria-label="Delete conversation"
+              title="Delete conversation"
+              className="mr-1 shrink-0 rounded-md px-2 py-1 text-sm text-neutral-600 opacity-0 transition hover:bg-red-950/40 hover:text-red-300 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              ✕
+            </button>
+          </div>
         );
       })}
 

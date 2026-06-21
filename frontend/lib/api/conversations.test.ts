@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addMessage,
   createConversation,
+  deleteConversation,
   getConversation,
   listConversations,
 } from "@/lib/api/conversations";
@@ -79,5 +80,19 @@ describe("conversations API", () => {
     await listConversations(3);
 
     expect(lastCall().url).toContain("page=3");
+  });
+
+  it("issues a DELETE to the conversation detail endpoint", async () => {
+    // 204 No Content carries no body; the wrapper returns null.
+    vi.mocked(globalThis.fetch).mockResolvedValueOnce(
+      new Response(null, { status: 204 }),
+    );
+
+    await deleteConversation("c1");
+
+    const call = lastCall();
+    expect(call.method).toBe("DELETE");
+    expect(call.url).toContain("/api/conversations/c1/");
+    expect(call.body).toBeUndefined();
   });
 });

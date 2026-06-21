@@ -1,15 +1,19 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConversationList } from "./ConversationList";
-import { listConversations } from "@/lib/api/conversations";
+import { deleteConversation, listConversations } from "@/lib/api/conversations";
 import type { ConversationSummary, Paginated } from "@/lib/api/types";
 import { renderWithClient } from "@/test/test-utils";
 
-vi.mock("@/lib/api/conversations", () => ({ listConversations: vi.fn() }));
+vi.mock("@/lib/api/conversations", () => ({
+  listConversations: vi.fn(),
+  deleteConversation: vi.fn(),
+}));
 
 const listMock = vi.mocked(listConversations);
+const deleteMock = vi.mocked(deleteConversation);
 
 function summary(overrides: Partial<ConversationSummary> = {}): ConversationSummary {
   return {
@@ -100,5 +104,62 @@ describe("ConversationList", () => {
     );
 
     expect(await screen.findByText(/no conversations yet/i)).toBeInTheDocument();
+  });
+
+  describe("deletion", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("renders a delete control for each conversation", async () => {
+      listMock.mockResolvedValue(page([summary()]));
+
+      renderWithClient(
+        <ConversationList selectedId={null} onSelect={vi.fn()} />,
+      );
+
+      expect(
+        await screen.findByRole("button", { name: /delete conversation/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("deletes after confirmation and notifies onDeleted", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      deleteMock.mockResolvedValue(undefined);
+      const onDeleted = vi.fn();
+      listMock.mockResolvedValue(page([summary({ id: "abc" })]));
+
+      renderWithClient(
+        <ConversationList
+          selectedId={null}
+          onSelect={vi.fn()}
+          onDeleted={onDeleted}
+        />,
+      );
+
+      await screen.findByText("How do I reset my password?");
+      await userEvent.click(
+        screen.getByRole("button", { name: /delete conversation/i }),
+      );
+
+      await waitFor(() => expect(deleteMock).toHaveBeenCalledWith("abc"));
+      await waitFor(() => expect(onDeleted).toHaveBeenCalledWith("abc"));
+    });
+
+    it("does not delete when confirmation is cancelled", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(false);
+      listMock.mockResolvedValue(page([summary({ id: "abc" })]));
+
+      renderWithClient(
+        <ConversationList selectedId={null} onSelect={vi.fn()} />,
+      );
+
+      await screen.findByText("How do I reset my password?");
+      await userEvent.click(
+        screen.getByRole("button", { name: /delete conversation/i }),
+      );
+
+      expect(deleteMock).not.toHaveBeenCalled();
+    });
   });
 });

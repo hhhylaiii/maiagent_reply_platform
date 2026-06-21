@@ -52,3 +52,15 @@ export async function getConversation(
 ): Promise<Conversation> {
   return apiFetch<Conversation>(`/api/conversations/${conversationId}/`);
 }
+
+/**
+ * Hard-deletes a conversation. The server cascades to its messages and returns
+ * 204 No Content, so there is nothing to read back (issue #38).
+ */
+export async function deleteConversation(
+  conversationId: string,
+): Promise<void> {
+  await apiFetch<void>(`/api/conversations/${conversationId}/`, {
+    method: "DELETE",
+  });
+}

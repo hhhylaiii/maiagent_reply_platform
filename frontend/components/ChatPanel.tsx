@@ -64,6 +64,15 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
     sendMutation.reset();
   }
 
+  // If the open conversation was deleted from the sidebar, fall back to a fresh
+  // new chat so the main panel never shows a now-gone conversation.
+  function handleConversationDeleted(id: string) {
+    if (id === conversationId) {
+      setConversationId(null);
+      sendMutation.reset();
+    }
+  }
+
   // While composing a new chat the local picker drives the scenario; once a
   // conversation is open its (fixed) scenario is shown instead.
   const scenarioValue =
@@ -92,6 +101,7 @@ export function ChatPanel({ onLogout }: ChatPanelProps) {
           <ConversationList
             selectedId={conversationId}
             onSelect={handleSelectConversation}
+            onDeleted={handleConversationDeleted}
           />
         </div>
       </aside>
