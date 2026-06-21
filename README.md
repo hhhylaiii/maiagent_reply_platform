@@ -13,14 +13,14 @@ License: MIT
 
 MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使用者在某個**場景
 （Scenario）**下送出查詢，系統即時記錄並回傳 `pending`（不阻塞），由背景 Celery 任務
-模擬呼叫外部 AI 生成回覆並回寫對話，使用者再以**輪詢**取回結果。業務人員透過 Django
-Admin 稽核對話與管理場景設定。
+呼叫 AI 模型（可切換本機 Ollama 真實 LLM 或內建模擬回覆，#24）生成回覆並回寫對話，
+使用者再以**輪詢**取回結果。業務人員透過 Django Admin 稽核對話與管理場景設定。
 
 核心流程：
 
 ```
 使用者 ──POST 查詢──▶ API（即時落地, status=pending）──派工──▶ Celery worker
-                                                                  │ 模擬 AI 生成
+                                                                  │ AI 生成（Ollama / 模擬）
 使用者 ◀──輪詢取回（status=completed + 回覆）──── API ◀──回寫──────┘
 ```
 
@@ -35,9 +35,17 @@ Admin 稽核對話與管理場景設定。
 - **安全設計**：全端點需認證、對話依擁有權過濾、UUID 主鍵防枚舉、內部錯誤不外露。
 - **流量限制**：提交端點每使用者雙層限流（每分鐘突發 + 每小時持續，保護外部 AI 成本），
   讀取端點獨立額度；額度可由環境變數調整並支援付費分級（FR-017）。
+- **場景風格化**：每個場景以 `config.system_prompt` 設定角色（persona）驅動回覆風格——Ollama 來源時
+  帶入 `/api/generate` 的 `system` 欄位，模擬來源時可用 `config.simulated_reply` 回傳固定答覆。內建三個
+  場景：`default`（親切助理）/ `customer-support`（專業客服）/ `technical`（技術精簡），由遷移
+  `0007_scenario_style_personas` 種入。
 - **多模型路由**：場景 `config.routing` 依 `default` / `weighted` / `fallback` 策略選 provider，
   權重可經 API / Admin 即時調整（不需重啟），每則回覆於 `Message.metadata` 記錄實際使用的模型
   （FR-015 / #17）。真實模型 SDK 仍可於 `get_provider` 抽象縫後替換，不需改動核心。
+- **可切換回覆來源（Ollama / 模擬）**：以 `AI_PROVIDER` 環境變數切換回覆來源——`auto`（預設）
+  偵測本機 Ollama 在線且有指定模型時用真實 LLM，否則回退模擬回覆；`ollama` / `simulated`
+  可強制指定。偵測結果會快取，連線 / 逾時 / 無模型情境安全回退或標記失敗，不卡 `pending`，
+  且不影響既有 API 契約（#24）。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
 - **業務管理介面**：Django Admin 提供對話稽核與場景設定管理。
 - **可觀測性**：可抽換 metrics seam 發送回覆延遲 / 狀態 / queue 積壓 / 失敗率，並由 beat 任務
   做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。
@@ -118,7 +126,8 @@ docker compose -f docker-compose.local.yml down -v
 
 > 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。**對話介面**請使用獨立的 Next.js 前端應用（見下方[前端應用](#前端應用nextjs-spa)）。
 >
-> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 已建立預設場景。
+> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 建立預設場景，
+> `0007_scenario_style_personas` 再將內建場景擴充為三種風格（`default` / `customer-support` / `technical`）。
 
 ### 試用核心流程
 
@@ -142,6 +151,32 @@ curl http://localhost:8000/api/conversations/<uuid>/ \
 
 完整使用說明（多輪對話、過濾、場景管理、Admin 操作）見
 [產品使用說明](docs/product/user-guide.md)；端點契約見 [API 參考](docs/product/api-reference.md)。
+
+### 啟用本機 Ollama 回覆（選用）
+
+預設 `AI_PROVIDER=auto`：偵測到本機 [Ollama](https://ollama.com) 在線且已拉取指定模型時，
+改用真實 LLM 產生回覆；否則自動回退模擬回覆。要啟用真實回覆：
+
+```bash
+ollama serve            # 啟動本機服務（預設 http://localhost:11434）
+ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型（只需載入一次）
+```
+
+於 `.envs/.local/.django` 覆寫（皆有預設值，通常不需更動）：
+
+| 變數 | 預設 | 說明 |
+|------|------|------|
+| `AI_PROVIDER` | `auto` | `auto` / `ollama`（強制真實）/ `simulated`（強制模擬） |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama HTTP API 位址 |
+| `OLLAMA_MODEL` | `llama3.2` | 使用的模型名稱 |
+| `OLLAMA_TIMEOUT` | `12.0` | 生成請求逾時（秒）；整條重試鏈仍低於 Celery soft time limit |
+| `OLLAMA_PROBE_TIMEOUT` / `OLLAMA_PROBE_TTL` | `2.0` / `60.0` | `auto` 模式偵測逾時與結果快取秒數 |
+
+> Ollama 來源會略過多模型路由，但仍會套用所選場景的 `system_prompt`（以 `system` 欄位帶入），
+> 因此 `default` / `customer-support` / `technical` 三個場景會產生不同風格的回覆。
+>
+> Docker 容器內存取宿主機的 Ollama 時，`OLLAMA_BASE_URL` 需改用
+> `http://host.docker.internal:11434`。本機 LLM 延遲較高，SC-002 / SC-003 延遲指標僅適用模擬來源。
 
 ## API 端點總覽
 
@@ -251,9 +286,9 @@ CI/CD、檢查清單）見 [部署文件](docs/operations/deployment.md)，基�
 
 ## 待辦與後續
 
-附加挑戰與優化項目已開立 GitHub Issues #15–#20：流量限制（#15）、全文檢索（#16）、
-多模型路由（#17）、指數退避（#18）與可觀測性（#20）皆已交付，即時推播（#19）待辦；
-詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
+附加挑戰與優化項目已開立 GitHub Issues：流量限制（#15）、全文檢索（#16）、多模型路由
+（#17）、指數退避（#18）、可觀測性（#20）與本機 Ollama LLM 回覆（#24）皆已交付，
+即時推播（#19）待辦；詳見 [優化待辦治理](docs/governance/backlog.md) 統一管理。
 
 ## License
 

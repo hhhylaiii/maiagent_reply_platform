@@ -14,9 +14,12 @@ if TYPE_CHECKING:
 def generate_reply(conversation: Conversation) -> Message:
     """Generate and persist an assistant reply for a conversation's latest turn.
 
-    Builds the prompt from the scenario config plus the most recent user message,
-    delegates to the scenario's provider, and appends a new assistant ``Message``
-    (append-only; never overwrites an existing reply).
+    Sends the latest user message as the prompt and hands the scenario ``config``
+    (which carries the per-scenario ``system_prompt`` persona) to the provider, so
+    each provider can apply the scenario style its own way — e.g. Ollama routes the
+    persona to the model's dedicated ``system`` field rather than pasting it in
+    front of the prompt, where small local models tend to ignore it. Appends a new
+    assistant ``Message`` (append-only; never overwrites an existing reply).
     """
     scenario = conversation.scenario
     config = scenario.config or {}
@@ -24,8 +27,7 @@ def generate_reply(conversation: Conversation) -> Message:
         "created_at",
     )
 
-    system_prompt = config.get("system_prompt", "")
-    prompt = f"{system_prompt}\n\n{latest_user_message.content}".strip()
+    prompt = latest_user_message.content
 
     provider = get_provider(scenario)
     reply_text = provider.generate(prompt, config)

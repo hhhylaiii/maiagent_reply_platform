@@ -45,7 +45,7 @@
 |------|------|------|
 | 前端 SPA | Next.js 16 + TypeScript（#25；獨立建置 / 部署） | 終端使用者對話介面；token 認證跨來源呼叫 DRF API（見 [架構 §10](../completion/architecture.md)、[frontend/README.md](../../frontend/README.md)） |
 | Web | Django 6.0.6 + DRF 3.17.1（gunicorn） | HTTP API、驗證、派工 |
-| 非同步任務 | Celery 5.6.3 worker | 模擬 AI 生成、回寫對話 |
+| 非同步任務 | Celery 5.6.3 worker | AI 生成（本機 Ollama 真實 LLM 或模擬，#24）、回寫對話 |
 | 排程 | Celery beat（DatabaseScheduler） | 週期任務（django-celery-beat） |
 | Broker / Result | Redis 8 | 任務佇列與結果後端 |
 | 資料庫 | PostgreSQL 18（psycopg 3）＋ zhparser 中文全文檢索擴充 | 應用資料、對話全文檢索（issue #16） |
@@ -60,7 +60,8 @@
    於單一交易內建立 `Conversation(pending)` 與 `Message(user)` → 以
    `transaction.on_commit` 派工，確保 worker 不會在資料列可見前先取走任務。
 2. **生成**（worker）：`generate_ai_reply` 將狀態轉 `processing` → `get_provider(scenario)`
-   → 模擬生成 → 附加 `Message(assistant)` → 狀態轉 `completed`；失敗則有界重試（3 次）後轉 `failed`。
+   → 生成回覆（本機 Ollama 真實 LLM 或模擬，依 `AI_PROVIDER`，#24）→ 附加 `Message(assistant)`
+   → 狀態轉 `completed`；失敗則有界重試（3 次）後轉 `failed`。
 3. **取回**：`GET /api/conversations/{id}/` 讀取狀態 + 訊息（client 輪詢）。
 
 詳細模組互動序列圖見

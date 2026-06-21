@@ -17,7 +17,7 @@ knowledge). Extensible to carry model-routing config later (P4).
 | `name` | CharField(max_length=100), unique | human label; required |
 | `slug` | SlugField(max_length=100), unique | stable external key (URL lookup) |
 | `description` | TextField, blank | optional |
-| `config` | JSONField, default=dict | generation params (e.g. `system_prompt`, simulated `model_name`, `max_latency_ms`); extension point for P4 routing/weights |
+| `config` | JSONField, default=dict | generation params (e.g. `system_prompt` persona driving reply style, `simulated_reply` fixed answer for the no-LLM path, simulated `model_name`, `max_latency_ms`); extension point for P4 routing/weights |
 | `is_default` | BooleanField, default=False | exactly one active default (enforced in `save()`/validation) |
 | `is_active` | BooleanField, default=True | inactive scenarios rejected on submission |
 | `created_at` | DateTimeField(auto_now_add) | |

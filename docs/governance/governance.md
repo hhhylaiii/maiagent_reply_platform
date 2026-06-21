@@ -71,7 +71,7 @@
 |------|------|----------|
 | D1 資料模型 | Scenario + Conversation + Message | 支援多輪歷史、彈性擴充 |
 | D2 非同步機制 | 單一 Celery 任務 + 有界重試 | 沿用既有工具、非阻塞提交 |
-| D3 外部 AI | 模擬 provider + 選擇縫 `get_provider` | 可替換真實服務、為 P4 鋪路 |
+| D3 外部 AI | 模擬 provider + 選擇縫 `get_provider`；以 `AI_PROVIDER` 切換本機 Ollama 真實 LLM（#24） | 預留縫已兌現：低成本接上真實服務並自動回退、為 P4 鋪路 |
 | D4 對話主鍵 | UUID | 防枚舉（安全） |
 | D5 授權模型 | IsAuthenticated + 擁有權過濾 + staff 限定 + Admin | 沿用既有認證、不過度設計 |
 | D6 列表效能 | 分頁 + 索引 + select/prefetch | 支撐 SC-006 的 1 萬筆 |

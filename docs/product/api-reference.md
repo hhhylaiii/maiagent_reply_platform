@@ -125,8 +125,9 @@
 > **`error_detail` 永不外露**：失敗時的內部錯誤細節僅存於資料庫、僅 Admin 可見，
 > 不會出現在任何 API 回應（FR-014）。
 
-> **`metadata`（唯讀）**：路由溯源資訊。assistant 訊息帶 `model_name`——場景路由實際選用的
-> 模型，供事後 A/B 與成本分析（FR-015 / #17）。user 訊息為空物件 `{}`。
+> **`metadata`（唯讀）**：路由溯源資訊。assistant 訊息帶 `model_name`——實際產生回覆的模型
+> （模擬來源為場景路由選用的模型；Ollama 來源為 `OLLAMA_MODEL`），供事後 A/B 與成本分析
+> （FR-015 / #17 / #24）。user 訊息為空物件 `{}`。
 
 ---
 
@@ -179,6 +180,24 @@
 | `providers` | 非空陣列，至多 20 筆；每筆需有非空字串 `name`；`weight` 為 0–1,000,000 整數（選填，明確拒絕 bool）|
 
 權重經 API / Admin 調整後即時生效（不需重啟）。其餘未知鍵仍允許通過（前向相容擴充點）。違反規則回 `400`。
+
+> 場景另可帶 `system_prompt`（角色設定，驅動回覆風格）與 `simulated_reply`（無 LLM 時模擬來源回傳的固定答覆）。
+> 兩者目前不在上表的型別驗證範圍（屬前向相容鍵），由回覆服務於生成時取用；內建三場景皆已預設。
+
+**回覆來源切換：Ollama / 模擬（#24）**
+
+回覆「來源」由伺服器端環境變數 `AI_PROVIDER` 決定，與場景 `config` 無關，因此**不影響上述 API 契約**：
+
+| 模式 | 行為 |
+|------|------|
+| `auto`（預設） | 偵測本機 Ollama 在線且有 `OLLAMA_MODEL` 時用真實 LLM，否則回退模擬回覆（偵測結果快取）|
+| `ollama` | 強制使用本機 Ollama；連線 / 逾時 / 無模型時，沿用既有重試與失敗標記流程（FR-008）|
+| `simulated` | 強制使用模擬回覆，並套用上述 `config.routing` 多模型路由 |
+
+> Ollama 為實際回覆來源時，`config.routing`（多模型路由）會被略過——路由是模擬期概念；
+> 但場景的 `system_prompt` 仍會生效，會以 Ollama `/api/generate` 的專屬 `system` 欄位帶入，
+> 使各場景產生不同回覆風格。assistant 訊息的 `metadata.model_name` 會記錄實際使用的 Ollama 模型名稱。
+> 本機 LLM 延遲較高，**SC-002 / SC-003 延遲指標僅適用模擬來源**。所需環境變數見專案 README。
 
 ### 4.4 Scenario 物件結構
 
