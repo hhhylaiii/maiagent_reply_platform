@@ -98,7 +98,17 @@ def generate_ai_reply(
     appended as a new row (never overwritten), and status is written once, so
     overlapping tasks cannot interleave or clobber a finished reply.
     """
-    conversation = Conversation.objects.get(pk=conversation_id)
+    try:
+        conversation = Conversation.objects.get(pk=conversation_id)
+    except Conversation.DoesNotExist:
+        # The conversation was deleted (issue #38) before this queued task ran.
+        # There is nothing to reply to, so exit cleanly rather than let the
+        # unhandled lookup surface as a noisy Celery task failure.
+        logger.info(
+            "Conversation %s no longer exists; skipping reply generation",
+            conversation_id,
+        )
+        return
 
     if conversation.status == Status.COMPLETED:
         return

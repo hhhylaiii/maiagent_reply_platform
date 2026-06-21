@@ -172,6 +172,18 @@ class TestGenerateAIReply:
         assert conversation.status == Status.COMPLETED
         assert conversation.messages.filter(role=Role.ASSISTANT).count() == 1
 
+    def test_deleted_conversation_is_skipped_without_error(self):
+        # A user can delete a conversation (issue #38) while its reply task is
+        # still queued; the task must exit cleanly rather than raise
+        # DoesNotExist (which would surface as a noisy Celery failure).
+        conversation, user_message = _seed()
+        message_id = user_message.id
+        conversation_id = str(conversation.id)
+        conversation.delete()
+
+        # Must not raise.
+        generate_ai_reply.delay(conversation_id, message_id)
+
 
 class TestMetricsEmission:
     """Issue #20: each terminal transition emits operational metrics so reply
