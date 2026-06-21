@@ -51,6 +51,28 @@ MaiAgent Reply Platform 是一個**生成式 AI 自動回覆**後端系統。使
   做失敗率告警（#20）；後端可換 Prometheus / StatsD 而不需改動發送點。
 - **自動 API 文件**：drf-spectacular 產生 OpenAPI schema 與 Swagger UI。
 
+---
+
+## 實作項目總覽
+
+本專案自 `cookiecutter-django` 範本衍生，完成考題**四項核心需求**，並額外交付**兩項附加挑戰**
+與「**列出可優化項目 + 模擬開 Ticket**」交付物。下表對照考題要求與實際實作，方便快速審核。
+
+| 考題要求 | 本專案實作 | 主要位置 |
+|---|---|---|
+| **① 對話管理 model**（使用者 / 狀態 / 時間戳 / 內容） | `Scenario` / `Conversation` / `Message` 三層模型；`Conversation` 用 UUID 主鍵 + 狀態機 + 時間戳，`Message` 以附加式（append-only）支援多輪對話，並記錄每則回覆使用的模型 | [`conversations/models.py`](maiagent_reply_platform/conversations/models.py) |
+| **② AI 自動回覆流程**（先記錄 → 非同步呼叫 → 回寫 → API 取回） | 提交先即時落地（`pending`），`transaction.on_commit` 派發 Celery 任務 → 服務層呼叫 AI provider 生成回覆 → 回寫並轉 `completed`；前端以輪詢取回 | [`tasks.py`](maiagent_reply_platform/conversations/tasks.py) · [`services/reply.py`](maiagent_reply_platform/conversations/services/reply.py) |
+| **③ API + 管理介面**（提交 / 查詢 / 更新場景 + Admin） | DRF `ConversationViewSet`（提交、列表、輪詢、追加、刪除）與 `ScenarioViewSet`（CRUD）；Django Admin 提供對話稽核（唯讀訊息 inline）與場景管理 | [`api/views.py`](maiagent_reply_platform/conversations/api/views.py) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
+| **③ 安全性與效能** | 全端點需認證、對話依擁有權隔離（他人對話回 404）、UUID 防枚舉、內部錯誤不外露（FR-014）；雙層流量限制（FR-017）、`select_related` / `prefetch_related`、輕量列表序列化器、DB 索引 + GIN | [`api/serializers.py`](maiagent_reply_platform/conversations/api/serializers.py) · [`api/throttling.py`](maiagent_reply_platform/conversations/api/throttling.py) |
+| **④ 可擴充性**（未來接更多模型 / 路由） | `ReplyProvider` Protocol + `get_provider(scenario)` 抽象縫 + `PROVIDER_REGISTRY`，新模型只需註冊不需改核心；錯誤處理區分可重試 / 不可重試並指數退避 | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| **附加挑戰①** 進階搜尋（全文檢索） | `Message.search_vector`（zhparser 中文分詞）+ GIN 索引 + DB 觸發器自動維護；Admin 以 `SearchRank` 排序關鍵字搜尋（#16） | [`migrations/0004_*`](maiagent_reply_platform/conversations/migrations/) · [`admin.py`](maiagent_reply_platform/conversations/admin.py) |
+| **附加挑戰②** 多 AI 模型支持（動態權重路由） | `default` / `weighted` / `fallback` 策略，權重經 API / Admin 即時調整免重啟，回覆記錄實際模型（#17） | [`services/ai_client.py`](maiagent_reply_platform/conversations/services/ai_client.py) |
+| **可優化項目 + 模擬開 Ticket** | 優化待辦治理文件 + 實際 GitHub Issues（#15–#27），含類型 / 優先級 / 指派對象 | [`docs/governance/backlog.md`](docs/governance/backlog.md) |
+
+> 工程實作以 PR / PR Review 流程進行（呼應考題「多人協作」情境）；每個功能對應一張 Issue 與一支
+> 分支，附加挑戰與優化項目皆獨立開單追蹤。測試涵蓋模型、服務、非同步任務、API、Admin、併發與
+> 效能，覆蓋率達 100%（門檻 80%）。
+
 ## 技術堆疊
 
 Python 3.14 · Django 6.0.6 · Django REST Framework 3.17.1 · Celery 5.6.3 · Redis 8 ·
@@ -73,81 +95,77 @@ PostgreSQL 18 · drf-spectacular · Docker Compose
 
 ---
 
-## 快速開始
+## Demo 快速指令
 
-### 前置需求
-
-Docker 與 Docker Compose（可選 `just` 任務執行器）。
-
-### 啟動與初始化
+> 本區把 Demo 會用到的指令全部集中於此，依序貼上即可完成
+> 「啟動 → 初始化 → 送查詢 → 取回 AI 回覆 → 前端 → 收尾」整個流程。
+> 前置需求：Docker 與 Docker Compose（可選 `just` 任務執行器、`ollama`）。
+> 指令中的 `<user>` / `<pass>` / `<token>` / `<uuid>` 請替換為實際值。
 
 ```bash
-# 1. 啟動完整堆疊（django + postgres + redis + celeryworker + celerybeat + flower + mailpit）
-docker compose -f docker-compose.local.yml up
+# 1) 啟動完整後端堆疊（django + postgres + redis + celery worker/beat + flower + mailpit）
+docker compose -f docker-compose.local.yml up -d
 
-# 2. 套用遷移（另開終端機）
+# 2) 套用資料庫遷移（內含種入 3 個內建場景：default / customer-support / technical）
 docker compose -f docker-compose.local.yml run --rm django python manage.py migrate
 
-# 3. 建立超級使用者（供 Admin 與場景管理）
+# 3) 建立超級使用者（供 Admin、場景管理、前端登入）
 docker compose -f docker-compose.local.yml run --rm django python manage.py createsuperuser
-```
 
-使用 `just` 可簡化（預設 `COMPOSE_FILE=docker-compose.local.yml`）：
-
-```bash
-just up                    # 背景啟動
-just manage migrate        # 執行 manage.py 指令
-just manage createsuperuser
-just logs                  # 追蹤日誌
-just down                  # 停止
-```
-
-### 停止服務
-
-```bash
-# 前景啟動（docker compose up）時，於該終端機按 Ctrl+C 即可停止
-
-# 停止並移除容器與網路（資料卷保留，資料不會遺失）
-docker compose -f docker-compose.local.yml down
-
-# 連同資料卷一併移除（清空資料庫等持久化資料，請謹慎使用）
-docker compose -f docker-compose.local.yml down -v
-```
-
-服務埠：
-
-| 服務 | URL | 說明 |
-|------|-----|------|
-| Swagger UI | http://localhost:8000/api/docs/ | 互動式 API 文件，**從這裡開始操作 API** |
-| OpenAPI schema | http://localhost:8000/api/schema/ | 機器可讀的 OpenAPI（YAML），供 Postman/Insomnia 匯入或 SDK 產生；瀏覽器會直接下載檔案，人請改看上方 Swagger UI |
-| Django Admin | http://localhost:8000/admin/ | 後台管理，以超級使用者登入 |
-| Flower（Celery 監控） | http://localhost:5555 | 需 Basic Auth；帳密見 `.envs/.local/.django` 的 `CELERY_FLOWER_USER` / `CELERY_FLOWER_PASSWORD` |
-| Mailpit（開發郵件） | http://localhost:8025 | 攔截開發環境寄出的郵件；初始為空，需先觸發寄信流程（如 `/accounts/signup/` 註冊或密碼重設）才會出現信件 |
-
-> 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；請由 Swagger UI（`/api/docs/`）或 Django Admin 操作。**對話介面**請使用獨立的 Next.js 前端應用（見下方[前端應用](#前端應用nextjs-spa)）。
->
-> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 建立預設場景，
-> `0007_scenario_style_personas` 再將內建場景擴充為三種風格（`default` / `customer-support` / `technical`）。
-
-### 試用核心流程
-
-```bash
-# 1. 取得 Token
+# 4) 取得 API Token（帶入步驟 3 的帳密）
 curl -X POST http://localhost:8000/api/auth-token/ \
   -H "Content-Type: application/json" \
   -d '{"username": "<user>", "password": "<pass>"}'
 
-# 2. 送出查詢
+# 5) 送出查詢（即時回 pending，不阻塞 → 展示非同步流程）
 curl -X POST http://localhost:8000/api/conversations/ \
   -H "Authorization: Token <token>" -H "Content-Type: application/json" \
   -d '{"message": "如何重設我的密碼？"}'
 # → 201 { "id": "<uuid>", "status": "pending", ... }
 
-# 3. 輪詢取回回覆
+# 6) 輪詢取回 AI 回覆（背景生成完成後 status=completed）
 curl http://localhost:8000/api/conversations/<uuid>/ \
   -H "Authorization: Token <token>"
 # → 200 { "status": "completed", "messages": [user, assistant] }
+
+# 7) (可選) 指定場景送出，比較不同風格回覆
+curl -X POST http://localhost:8000/api/conversations/ \
+  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+  -d '{"message": "我要退款", "scenario": "customer-support"}'
+
+# 8) (可選) 對同一對話追加一輪（展示多輪對話）
+curl -X POST http://localhost:8000/api/conversations/<uuid>/messages/ \
+  -H "Authorization: Token <token>" -H "Content-Type: application/json" \
+  -d '{"content": "那帳號被鎖住怎麼辦？"}'
+
+# 9) (可選) 刪除對話（硬刪除，連帶移除訊息）
+curl -X DELETE http://localhost:8000/api/conversations/<uuid>/ \
+  -H "Authorization: Token <token>"
+
+# 10) 啟動 Next.js 前端對話介面（另開終端機，最直覺的 Demo 方式）
+cd frontend && npm install && cp .env.local.example .env.local && npm run dev
+# → http://localhost:3000，以後端使用者 email + 密碼登入
+
+# 11) 結束 Demo：停止並移除容器（資料卷保留，資料不遺失）
+docker compose -f docker-compose.local.yml down
+#    若要連同資料卷一併清除（清空資料庫，請謹慎）：上行末尾加 -v
 ```
+
+### Demo 看點（瀏覽器導覽）
+
+| 服務 | URL | Demo 看點 |
+|------|-----|------|
+| Swagger UI | http://localhost:8000/api/docs/ | 互動式 API 文件，**不寫 curl 也能操作 API**（建議從這裡開始） |
+| Django Admin | http://localhost:8000/admin/ | 對話稽核（唯讀訊息 inline）、**中文全文檢索**、場景設定與路由權重管理 |
+| OpenAPI schema | http://localhost:8000/api/schema/ | 機器可讀 OpenAPI（YAML），供 Postman / Insomnia 匯入或 SDK 產生（瀏覽器會直接下載） |
+| Flower（Celery 監控） | http://localhost:5555 | 背景任務監控；Basic Auth 帳密見 `.envs/.local/.django` 的 `CELERY_FLOWER_USER` / `CELERY_FLOWER_PASSWORD` |
+| Mailpit（開發郵件） | http://localhost:8025 | 攔截開發環境寄出的郵件；初始為空，需先觸發寄信流程（如註冊 / 密碼重設）才會出現信件 |
+
+> 本服務為後端 API，根路徑 `/` 目前為框架預設樣板頁，無實際功能；對話介面請使用 Next.js 前端
+> （步驟 10）或由 Swagger UI / Django Admin 操作。
+>
+> P1 流程需要一個 `is_default=True` 的場景；資料遷移 `0002_default_scenario` 建立預設場景，
+> `0007_scenario_style_personas` 再將內建場景擴充為三種風格（`default` / `customer-support` / `technical`）。
 
 完整使用說明（多輪對話、過濾、場景管理、Admin 操作）見
 [產品使用說明](docs/product/user-guide.md)；端點契約見 [API 參考](docs/product/api-reference.md)。
@@ -213,12 +231,9 @@ ollama pull llama3.2    # 拉取與 OLLAMA_MODEL 相符的模型（只需載入�
 
 ### 快速開始
 
-```bash
-cd frontend
-npm install
-cp .env.local.example .env.local          # 預設 NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
-npm run dev                                # http://localhost:3000
-```
+啟動指令見上方 [Demo 快速指令](#demo-快速指令) 步驟 10（`npm install` → 設定
+`.env.local`（預設 `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`）→ `npm run dev`，
+開啟 http://localhost:3000）。
 
 以後端使用者的 email + 密碼登入（沒有帳號時，於專案根目錄執行
 `docker compose -f docker-compose.local.yml run --rm django python manage.py createsuperuser`）。
