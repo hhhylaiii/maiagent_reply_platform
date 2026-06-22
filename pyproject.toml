@@ -39,7 +39,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-  "coverage==7.14.1",
+  "coverage==7.14.2",
   "django-coverage-plugin==3.2.2",
   "django-debug-toolbar==7.0.0",
   "django-extensions==4.1",
@@ -51,7 +51,7 @@ dev = [
   "mypy==2.1.0",
   "pre-commit==4.6.0",
   "psycopg[c]==3.3.4",
-  "pytest==9.1.0",
+  "pytest==9.1.1",
   "pytest-django==4.12.0",
   "pytest-sugar==1.1.1",
   "ruff==0.15.18",
